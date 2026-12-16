@@ -641,8 +641,8 @@ void render(Canvas& c,const Display& d,const View& v) {
         const bool avatar=c.authorAvatar(378,552,70);
         const float x=avatar?433.f:340.f;
         const auto align=avatar?Left:Center;
-        c.text(L"CornerScope  /  Yukikaze20170315",{x,511,780-x,29},19,0xFFFFFF,Number,align,15);
-        c.text(L"CornerScope project maintainer",{x,541,780-x,22},13,0xDBEAF4,Normal,align,11);
+        c.text(L"盗版の雪風酱（Yukikaze20170315）",{x,511,780-x,29},19,0xFFFFFF,Strong,align,15);
+        c.text(L"项目维护者 / CornerScope project maintainer",{x,541,780-x,22},13,0xDBEAF4,Normal,align,11);
         c.text(L"https://github.com/Yukikaze20170315/CornerScope",{x,564,780-x,25},14,0x80E4F1,Number,align,11);
     };
     if(d.series.empty()) {

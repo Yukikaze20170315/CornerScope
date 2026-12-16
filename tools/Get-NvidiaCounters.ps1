@@ -1,11 +1,11 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 # SPDX-License-Identifier: AAL
 # The optional helper only installs files from NVIDIA's official archive.
 [CmdletBinding()]
 param([switch]$Download)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-Write-Host 'Yukikaze20170315  |  CornerScope project maintainer'
+Write-Host '盗版の雪風酱（Yukikaze20170315）  |  项目维护者 / CornerScope project maintainer'
 Write-Host 'https://github.com/Yukikaze20170315/CornerScope'
 Write-Host ''
 $folder = Join-Path (Split-Path -Parent $PSScriptRoot) 'runtime'

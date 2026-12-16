@@ -7,7 +7,7 @@
 
 A Windows desktop monitor that fits **32 logical CPU charts and 25 GPU metrics** into one corner of my screen.
 
-[**Download the Windows x64 build**](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.2/CornerScope-2.1.2-win-x64.zip) · [Source ZIP](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.2/CornerScope-2.1.2-source.zip) · [Release notes and checksums](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v2.1.2)
+[**Download the Windows x64 build**](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.3/CornerScope-2.1.3-win-x64.zip) · [Source ZIP](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.3/CornerScope-2.1.3-source.zip) · [Release notes and checksums](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v2.1.3)
 
 ![CornerScope overview showing CPU histories, GPU engines and pipeline activity, three disks, memory, and network traffic](assets/overview.png)
 
@@ -45,6 +45,6 @@ I used **Windows 11 x64, Ryzen 9 9950X3D, 96 GB RAM, GeForce RTX 5090, NVIDIA dr
 
 <img src="assets/author.jpg" width="48" height="48" align="left" alt="">
 
-**Yukikaze20170315** · CornerScope project maintainer · [Project URL](https://github.com/Yukikaze20170315/CornerScope)
+**盗版の雪風酱（Yukikaze20170315）** · 项目维护者 / CornerScope project maintainer · [Project URL](https://github.com/Yukikaze20170315/CornerScope)
 
 Original material is under the [Attribution Assurance License](LICENSE) (SPDX `AAL`). Keep the [GPG-signed license](LICENSE.asc) and the visible attribution on launch when redistributing. See [signature verification](docs/guide.md#verify-a-release) and [third-party notices](THIRD_PARTY_NOTICES.md). NVIDIA components and AIDA64 retain their own licenses.

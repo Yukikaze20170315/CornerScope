@@ -7,7 +7,7 @@
 
 一个放在 Windows 桌角的性能监控面板。在我的电脑上，同一页能看到 **32 个逻辑处理器的历史曲线和 25 项显卡指标**。
 
-[**下载 Windows x64 成品**](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.2/CornerScope-2.1.2-win-x64.zip) · [下载源码](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.2/CornerScope-2.1.2-source.zip) · [发行说明与校验文件](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v2.1.2)
+[**下载 Windows x64 成品**](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.3/CornerScope-2.1.3-win-x64.zip) · [下载源码](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.3/CornerScope-2.1.3-source.zip) · [发行说明与校验文件](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v2.1.3)
 
 ![桌角总览，包含逐线程 CPU 历史、显卡引擎和管线活动、三块磁盘、内存与网络](assets/overview.png)
 
@@ -45,6 +45,6 @@
 
 <img src="assets/author.jpg" width="48" height="48" align="left" alt="">
 
-**Yukikaze20170315** · CornerScope project maintainer · [项目网址](https://github.com/Yukikaze20170315/CornerScope)
+**盗版の雪風酱（Yukikaze20170315）** · 项目维护者 / CornerScope project maintainer · [项目网址](https://github.com/Yukikaze20170315/CornerScope)
 
 项目原创部分采用 [AAL 署名保障许可证](LICENSE)。二次发布时须保留[经过 GPG 签名的许可文本](LICENSE.asc)，并在启动时醒目展示署名。参阅[签名验证](docs/guide.zh-CN.md#验证发行包)和[第三方声明](THIRD_PARTY_NOTICES.md)。NVIDIA 组件和 AIDA64 各自遵循原许可。
