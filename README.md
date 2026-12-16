@@ -7,7 +7,7 @@
 
 A Windows desktop monitor that fits **32 logical CPU charts and 25 GPU metrics** into one corner of my screen.
 
-[**Download the Windows x64 build**](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.1/CornerScope-2.1.1-win-x64.zip) · [Source ZIP](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.1/CornerScope-2.1.1-source.zip) · [Release notes and checksums](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v2.1.1)
+[**Download the Windows x64 build**](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.2/CornerScope-2.1.2-win-x64.zip) · [Source ZIP](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.2/CornerScope-2.1.2-source.zip) · [Release notes and checksums](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v2.1.2)
 
 ![CornerScope overview showing CPU histories, GPU engines and pipeline activity, three disks, memory, and network traffic](assets/overview.png)
 
@@ -42,6 +42,8 @@ I used **Windows 11 x64, Ryzen 9 9950X3D, 96 GB RAM, GeForce RTX 5090, NVIDIA dr
 [Build the source and find the hardware assumptions](docs/guide.md#build-and-adapt) · [中文使用与编译指南](docs/guide.zh-CN.md)
 
 ## Attribution and license
+
+<img src="assets/author.jpg" width="48" height="48" align="left" alt="">
 
 **Yukikaze20170315** · CornerScope project maintainer · [Project URL](https://github.com/Yukikaze20170315/CornerScope)
 

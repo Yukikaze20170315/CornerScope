@@ -94,10 +94,14 @@ software must include, in the user documentation and internal
 comments to the code, the above Disclaimer and U.S. Government End
 Users Notice.
 
+## Author avatar
+
+The maintainer supplied `assets/author.jpg` as their profile image. It is displayed for identification. The AAL covering CornerScope's original code does not grant separate rights to the underlying artwork.
+
 ## AIDA64
 
 AIDA64 is a product of FinalWire Ltd. It is optional and separately licensed. No AIDA64 executable, license, key or user configuration is distributed here. The SPZIP files are original SensorPanel layouts for this particular machine. Neither NVIDIA nor FinalWire sponsors or endorses CornerScope.
 
 ## 中文说明
 
-AAL 只覆盖本项目有权许可的原创内容。Windows 发行包内的 CUPTI 主库仅供 CornerScope 使用，遵循随附的 NVIDIA 条款。可选工具从 NVIDIA 官方下载配套组件。AIDA64 是独立授权的可选软件，本项目只提供原创布局。引用产品名称仅为说明适用条件。
+AAL 只覆盖本项目有权许可的原创内容。维护者提供的头像用于标识作者，代码许可不另行授予该图像的美术作品权利。Windows 发行包内的 CUPTI 主库仅供 CornerScope 使用，遵循随附的 NVIDIA 条款。可选工具从 NVIDIA 官方下载配套组件。AIDA64 是独立授权的可选软件，本项目只提供原创布局。引用产品名称仅为说明适用条件。

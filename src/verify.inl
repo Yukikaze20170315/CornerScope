@@ -136,9 +136,23 @@ int verify(App& app,const wstring& dir,int seconds,SensorMode profile) {
     for(int w:Widths){
         draw(w,nullptr);
         test(app.surface.clipped.empty(),"attribution fits window");
+        const auto& c=app.surface;
+        auto color=[&](int x,int y){
+            return c.pixels()[size_t(lround(y*c.height/620.))*w+int(lround(x*w/1120.))]&0xffffff;
+        };
+        const Color bg=0x102940;
+        test(color(378,552)!=bg&&color(378,535)!=color(378,569)&&
+             color(346,520)==bg&&color(410,584)==bg,"round embedded portrait with intact corners");
+        vector<Color> first(c.pixels(),c.pixels()+size_t(w)*c.height);
+        draw(w,nullptr);
+        test(std::equal(first.begin(),first.end(),c.pixels(),[](Color a,Color b){
+            return ((a^b)&0xffffff)==0;
+        }),"cached portrait and credit text are pixel stable");
     }
     SendMessageW(app.hwnd,WM_TIMER,4,0);
     test(!app.v.attribution,"attribution timeout");
+    draw(1120,nullptr);
+    test((app.surface.pixels()[552*1120+378]&0xffffff)==Bg,"attribution leaves no residual image");
     test(app.v.hit(450,17)==None,"no upper toolbar");
     test(app.v.hit(1055,17)==Minimize&&app.v.hit(1094,17)==Close,"two caption buttons");
     for(int i=0;i<7;i++){

@@ -6,7 +6,7 @@
 
 ## 首次使用
 
-下载 [Windows x64 成品](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.1/CornerScope-2.1.1-win-x64.zip)，完整解压到有写入权限的目录，运行 `CornerScope.exe`。启动署名显示约 5 秒。曲线从右向左积累，部分速率在第二个样本才出现。程序不安装服务，不设置自启。
+下载 [Windows x64 成品](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.2/CornerScope-2.1.2-win-x64.zip)，完整解压到有写入权限的目录，运行 `CornerScope.exe`。启动时显示作者头像、名称、身份和项目网址，约 5 秒后自动消失。头像已嵌入程序，离线也能显示。曲线从右向左积累，部分速率在第二个样本才出现。程序不安装服务，不设置自启。
 
 程序界面是简体中文。项目介绍、操作说明和实测报告可以通过页首的语言链接切换。GitHub 自动生成的源码归档不包含编译好的程序。
 
@@ -82,7 +82,7 @@
 
 ## 验证发行包
 
-从[发行页](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v2.1.1)下载 ZIP、`SHA256SUMS.txt` 和 `SHA256SUMS.txt.asc`。项目公钥见 [SIGNING-KEY.asc](../SIGNING-KEY.asc)。信任它之前请先核对指纹。
+从[发行页](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v2.1.2)下载 ZIP、`SHA256SUMS.txt` 和 `SHA256SUMS.txt.asc`。项目公钥见 [SIGNING-KEY.asc](../SIGNING-KEY.asc)。信任它之前请先核对指纹。
 
 ```text
 DBF1 2962 48D5 62AE 1EB0  E60F EE1D 2BD2 CD6E 1583
@@ -92,7 +92,7 @@ DBF1 2962 48D5 62AE 1EB0  E60F EE1D 2BD2 CD6E 1583
 gpg --show-keys --fingerprint SIGNING-KEY.asc
 gpg --import SIGNING-KEY.asc
 gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt
-Get-FileHash -Algorithm SHA256 CornerScope-2.1.1-win-x64.zip
+Get-FileHash -Algorithm SHA256 CornerScope-2.1.2-win-x64.zip
 gpg --verify LICENSE.asc
 ```
 

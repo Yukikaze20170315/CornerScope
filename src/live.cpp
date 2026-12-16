@@ -9,6 +9,36 @@ inline unsigned mix(Color dest,Color src,unsigned a) {
     return ((((dest&0xff00ff)*b+(src&0xff00ff)*a)>>8)&0xff00ff)|
            ((((dest&0x00ff00)*b+(src&0x00ff00)*a)>>8)&0x00ff00);
 }
+// Read the author image from this executable only. WIC and the JPEG decoder
+// are released as soon as the display-size pixels have been cached.
+bool loadPortrait(vector<Color>& pixels,UINT size){
+    const auto module=GetModuleHandleW(nullptr);
+    const auto res=FindResourceW(module,MAKEINTRESOURCEW(102),RT_RCDATA);
+    if(!res)return false;
+    const auto data=LoadResource(module,res);
+    auto bytes=data?static_cast<BYTE*>(LockResource(data)):nullptr;
+    const auto length=SizeofResource(module,res);
+    if(!bytes||!length)return false;
+    ComPtr<IWICImagingFactory> factory;
+    ComPtr<IWICStream> stream;
+    ComPtr<IWICBitmapDecoder> decoder;
+    ComPtr<IWICBitmapFrameDecode> frame;
+    ComPtr<IWICBitmapScaler> scaler;
+    ComPtr<IWICFormatConverter> converter;
+    if(FAILED(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&factory)))||
+       FAILED(factory->CreateStream(&stream))||FAILED(stream->InitializeFromMemory(bytes,length))||
+       FAILED(factory->CreateDecoderFromStream(stream.Get(),nullptr,WICDecodeMetadataCacheOnDemand,&decoder))||
+       FAILED(decoder->GetFrame(0,&frame))||FAILED(factory->CreateBitmapScaler(&scaler))||
+       FAILED(scaler->Initialize(frame.Get(),size,size,WICBitmapInterpolationModeFant))||
+       FAILED(factory->CreateFormatConverter(&converter))||
+       FAILED(converter->Initialize(scaler.Get(),GUID_WICPixelFormat32bppBGR,WICBitmapDitherTypeNone,
+                                    nullptr,0,WICBitmapPaletteTypeCustom)))return false;
+    vector<Color> decoded(size_t(size)*size);
+    if(FAILED(converter->CopyPixels(nullptr,size*4,UINT(decoded.size()*4),reinterpret_cast<BYTE*>(decoded.data()))))
+        return false;
+    pixels.swap(decoded);
+    return true;
+}
 }
 Canvas::Canvas() {
     dc=CreateCompatibleDC(nullptr);
@@ -97,6 +127,23 @@ void Canvas::dot(float x,float y,float radius,Color c,float alpha) {
         auto dx=i+.5f-x,dy=j+.5f-y;
         pixel(i,j,c,alpha*min(1.f,radius+.5f-sqrtf(dx*dx+dy*dy)));
     }
+}
+bool Canvas::authorAvatar(float cx,float cy,float diameter){
+    const int n=iround(diameter*min(sx,sy));
+    if(n<2||n>512)return false;
+    if(n!=portraitSize){
+        portraitSize=n;portrait.clear();
+        if(!loadPortrait(portrait,UINT(n)))return false;
+    }
+    if(portrait.empty())return false;
+    const float radius=n*.5f;
+    const int x=iround(cx*sx-radius),y=iround(cy*sy-radius);
+    dot((x+radius)/sx,(y+radius)/sy,(radius+1.4f)/sx,0x92D9E8);
+    for(int j=0;j<n;j++)for(int i=0;i<n;i++){
+        const float dx=i+.5f-radius,dy=j+.5f-radius;
+        pixel(x+i,y+j,portrait[size_t(j)*n+i]&0xffffff,radius+.5f-sqrtf(dx*dx+dy*dy));
+    }
+    return true;
 }
 void Canvas::ring(float x,float y,float radius,Color c,float thick) {
     x*=sx;y*=sy;radius*=sx;thick*=sx;

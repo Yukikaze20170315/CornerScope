@@ -89,6 +89,8 @@ class Canvas {
     };
     vector<Label> labels;
     vector<Glyphs> cache;
+    vector<Color> portrait;
+    int portraitSize=0;
     size_t labelOffset=0;
     float sx=1,sy=1;
     std::map<int,HFONT> styles;
@@ -111,6 +113,9 @@ public:
     void box(Rect r,Color c,float radius=0,float a=1.f);
     void border(Rect r,Color c,float radius=0,float thick=1);
     void dot(float x,float y,float radius,Color c,float alpha=1.f);
+#ifndef SCOPE_BUILDER
+    bool authorAvatar(float cx,float cy,float diameter);
+#endif
     void ring(float x,float y,float radius,Color c,float width=1.5f);
     void line(float x,float y,float tx,float ty,Color c,float width=1,float alpha=1);
     void text(const wstring& s,Rect r,int size,Color c=Ink,Face f=Normal,Align align=Left,int smallest=0);

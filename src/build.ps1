@@ -97,6 +97,7 @@ try {
         $writer.Write([int]22)
         $writer.Write($iconBytes)
     } finally {$writer.Dispose()}
+    [IO.File]::Copy((Join-Path $src '..\assets\author.jpg'),(Join-Path $work 'author.jpg'),$false)
     Invoke-ScopeTool $rc @('/nologo','/fo','app.res',"$src\app.rc")
     $link=@('/link','/subsystem:windows','/DYNAMICBASE','/NXCOMPAT','/guard:cf','/OPT:REF','/OPT:ICF')
     $objects=@('draw.obj','live.obj','sensors.obj','counters.obj','pages.obj','app.res')

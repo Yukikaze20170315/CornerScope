@@ -637,11 +637,13 @@ int View::scrollLimit(const Display& d) const {
 void render(Canvas& c,const Display& d,const View& v) {
     auto credit=[&](){
         c.flushText();
-        c.box({268,508,584,91},0x102940,8);
-        c.box({268,516,4,75},0x5ED7E2,2);
-        c.text(L"CornerScope  /  Yukikaze20170315",{282,514,556,29},19,0xFFFFFF,Number,Center,15);
-        c.text(L"CornerScope project maintainer",{282,544,556,22},13,0xDBEAF4,Normal,Center,11);
-        c.text(L"https://github.com/Yukikaze20170315/CornerScope",{282,566,556,25},14,0x80E4F1,Number,Center,11);
+        c.box({324,504,472,96},0x102940,10);
+        const bool avatar=c.authorAvatar(378,552,70);
+        const float x=avatar?433.f:340.f;
+        const auto align=avatar?Left:Center;
+        c.text(L"CornerScope  /  Yukikaze20170315",{x,511,780-x,29},19,0xFFFFFF,Number,align,15);
+        c.text(L"CornerScope project maintainer",{x,541,780-x,22},13,0xDBEAF4,Normal,align,11);
+        c.text(L"https://github.com/Yukikaze20170315/CornerScope",{x,564,780-x,25},14,0x80E4F1,Number,align,11);
     };
     if(d.series.empty()) {
         c.text(L"正在读取本机传感器…",{0,0,1120,620},17,Plain,Normal,Center);

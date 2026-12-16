@@ -6,7 +6,7 @@ I made this personal monitor with **6.3 Astra Persistent** for one PC. I have no
 
 ## First launch
 
-Download [the prebuilt Windows x64 ZIP](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.1/CornerScope-2.1.1-win-x64.zip), extract it into a writable folder and run `CornerScope.exe`. Keep the files together. The attribution appears for five seconds. Sensor histories start empty and fill from right to left. No installer, service or auto-start entry is needed.
+Download [the prebuilt Windows x64 ZIP](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.2/CornerScope-2.1.2-win-x64.zip), extract it into a writable folder and run `CornerScope.exe`. Keep the files together. The author's portrait, name, role and project URL appear for five seconds. The portrait is embedded in the executable and works offline. Sensor histories start empty and fill from right to left. No installer, service or auto-start entry is needed.
 
 The app itself is in Simplified Chinese. Use the English or Chinese links at the top of the documentation to switch languages. The Windows build and source ZIP serve different purposes. GitHub’s automatic source archives contain no executable.
 
@@ -84,7 +84,7 @@ The build produces the executable and both SPZIP layouts. To check a build on ha
 
 ## Verify a release
 
-Download the ZIP, `SHA256SUMS.txt` and `SHA256SUMS.txt.asc` from the [release page](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v2.1.1). The public project key is [SIGNING-KEY.asc](../SIGNING-KEY.asc). Compare the fingerprint before relying on it.
+Download the ZIP, `SHA256SUMS.txt` and `SHA256SUMS.txt.asc` from the [release page](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v2.1.2). The public project key is [SIGNING-KEY.asc](../SIGNING-KEY.asc). Compare the fingerprint before relying on it.
 
 ```text
 DBF1 2962 48D5 62AE 1EB0  E60F EE1D 2BD2 CD6E 1583
@@ -94,7 +94,7 @@ DBF1 2962 48D5 62AE 1EB0  E60F EE1D 2BD2 CD6E 1583
 gpg --show-keys --fingerprint SIGNING-KEY.asc
 gpg --import SIGNING-KEY.asc
 gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt
-Get-FileHash -Algorithm SHA256 CornerScope-2.1.1-win-x64.zip
+Get-FileHash -Algorithm SHA256 CornerScope-2.1.2-win-x64.zip
 gpg --verify LICENSE.asc
 ```
 

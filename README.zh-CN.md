@@ -7,7 +7,7 @@
 
 一个放在 Windows 桌角的性能监控面板。在我的电脑上，同一页能看到 **32 个逻辑处理器的历史曲线和 25 项显卡指标**。
 
-[**下载 Windows x64 成品**](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.1/CornerScope-2.1.1-win-x64.zip) · [下载源码](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.1/CornerScope-2.1.1-source.zip) · [发行说明与校验文件](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v2.1.1)
+[**下载 Windows x64 成品**](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.2/CornerScope-2.1.2-win-x64.zip) · [下载源码](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.2/CornerScope-2.1.2-source.zip) · [发行说明与校验文件](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v2.1.2)
 
 ![桌角总览，包含逐线程 CPU 历史、显卡引擎和管线活动、三块磁盘、内存与网络](assets/overview.png)
 
@@ -42,6 +42,8 @@
 [编译步骤与硬件适配位置](docs/guide.zh-CN.md#编译与适配) · [English guide](docs/guide.md)
 
 ## 署名与许可
+
+<img src="assets/author.jpg" width="48" height="48" align="left" alt="">
 
 **Yukikaze20170315** · CornerScope project maintainer · [项目网址](https://github.com/Yukikaze20170315/CornerScope)
 
