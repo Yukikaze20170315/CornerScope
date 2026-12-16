@@ -26,7 +26,7 @@ enum Align {Left,Right,Center};
 enum Face {Normal,Strong,Number,Mono,Symbol};
 enum Action {
     None=0,FirstPage=10,Period=20,Pin,Menu,Minimize,Close,Bridge,PM,SortRam,SortCommit,ScrollUp,ScrollDown,Sensor,
-    ChooseProfile,ChooseRate,ToggleGpuGrid,ToggleCpuLabels,KeepSampling,KeepCovered,
+    ChooseProfile,ChooseRate,ToggleGpuGrid,ToggleCpuLabels,KeepSampling,KeepCovered,ProjectLink,CreditBody,
     PickDisk=50,PickSlot=60,FocusModule=500,FocusThread=600,ProfileBase=700,ChooseModule=800
 };
 enum Module { ThreeD,CopyBusy,Dedicated,Shared,Bandwidth,Sm,Occupancy,Tensor,Ray,Dram,
@@ -40,6 +40,9 @@ inline constexpr const wchar_t* ModuleNames[]={
     L"NVENC 1",L"NVENC 2",L"NVENC 3",L"NVDEC 1",L"NVDEC 2",L"视频编码（最高）",L"视频解码（最高）"};
 static_assert(_countof(ModuleNames)==ModuleCount);
 inline constexpr const wchar_t* ProfileLabels[]={L"系统监控",L"轻量常开",L"全项常开",L"全项分时"};
+inline constexpr wchar_t ProjectUrl[]=L"https://github.com/Yukikaze20170315/CornerScope";
+inline constexpr Rect CreditBounds{324,504,472,96};
+inline constexpr Rect ProjectLinkBounds{433,562,347,29};
 inline constexpr int SideLinks[]={FirstPage+1,FirstPage+3,PickDisk,PickDisk+1,PickDisk+2,FirstPage+4,FirstPage+2};
 Rect overviewLink();
 Rect sideRect(int i);
@@ -50,6 +53,7 @@ double moduleValue(const GpuData& data,int id);
 struct View {
     Page page=Page::Home;
     bool top=false,bridge=false,byCommit=false,pmAllowed=false,attribution=false;
+    bool blendingCredit=false;
     ULONGLONG pmUntil=0;
     SensorMode profile=SensorMode::Full;
     bool keepCovered=true,background=false,cpuLabels=true,gpuGrid=false;
@@ -91,6 +95,9 @@ class Canvas {
     vector<Glyphs> cache;
     vector<Color> portrait;
     int portraitSize=0;
+    RECT patch{};
+    vector<Color> underlay,overlay;
+    void copyPatch(vector<Color>& target);
     size_t labelOffset=0;
     float sx=1,sy=1;
     std::map<int,HFONT> styles;
@@ -115,6 +122,12 @@ public:
     void dot(float x,float y,float radius,Color c,float alpha=1.f);
 #ifndef SCOPE_BUILDER
     bool authorAvatar(float cx,float cy,float diameter);
+    void startPatch(Rect bounds);
+    void finishPatch();
+    void blendPatch(BYTE alpha);
+    void releasePatch();
+    const RECT& patchBounds() const {return patch;}
+    bool hasPatch() const {return !overlay.empty();}
 #endif
     void ring(float x,float y,float radius,Color c,float width=1.5f);
     void line(float x,float y,float tx,float ty,Color c,float width=1,float alpha=1);

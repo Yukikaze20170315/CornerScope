@@ -2,7 +2,7 @@
 
 [Home](../README.md) · **English** · [简体中文](guide.zh-CN.md)
 
-I made this personal monitor with **6.3 Astra Persistent** for one PC. I have not optimized it for other hardware. If a graph is missing or the layout does not fit, you may need to adapt the source with an AI agent.
+This monitor was made with **6.3 Astra Persistent** for the maintainer’s personal PC and is shared as-is. No compatibility work has been done for other computers. If a graph is missing or the layout does not fit, you may need an AI agent to adapt the source to your setup.
 
 ## First launch
 
@@ -24,11 +24,17 @@ The app itself is in Simplified Chinese. Use the English or Chinese links at the
 | 被遮挡时继续记录 · record while covered | On by default. Painting stops while fully covered. Minimized recording is separate and off by default. Locking the session or turning off the display pauses collection. |
 | 作者署名 · attribution | Show the project credit again. F1 opens the bundled Chinese instructions. |
 
+### Interactive credit in builds from main
+
+Right-click the panel, select **作者署名** and click the underlined URL to open the project in the default Windows browser. Hovering keeps the link available after the five-second timeout. Press and drag off the link before releasing to cancel. The app opens the URL only on a click.
+
+The window fades on startup, close, minimize and restore. Showing the attribution separately fades just the banner. Animation timers stop and the temporary layered window style is removed after the transition. Hardware updates keep their selected cadence. The 2.1.3 download has a static credit. Build the main branch to use these interactions.
+
 Preferences are saved on normal exit in `%LOCALAPPDATA%\CornerScope\view.ini`. History lives in memory. The app itself does not fetch dependencies. The optional setup tool contacts NVIDIA only after you choose to download.
 
 ## NVIDIA counters
 
-The monitor has four persistent GPU modes under **显卡采样**. The counts below describe the RTX 5090 on my PC.
+The monitor has four persistent GPU modes under **显卡采样**. The counts below describe the RTX 5090 in the reference PC.
 
 | Mode | Metrics | Sampling |
 |---|---:|---|
@@ -59,7 +65,7 @@ A dash means no usable reading. Check the tooltip over 总览 if 采样受限 ap
 
 [AIDA64](https://www.aida64.com/downloads) is optional, separately licensed and not included. For temperatures and power, enable *Preferences → Hardware Monitoring → External Applications → Enable shared memory* and select the relevant sensors. The monitor reads `AIDA64_SensorValues`. Its own 500 ms display interval does not change AIDA64’s polling interval.
 
-Both supplied 1328 × 735 SPZIP layouts contain fixed labels and sensor IDs for my machine. Back up your existing SensorPanel in [SensorPanel Manager](https://www.aida64.com/user-manual/sensorpanel/sensorpanel-manager) before importing one. Confirm NIC 1, the physical disk order, DIMM slots and temperature IDs on your PC.
+Both supplied 1328 × 735 SPZIP layouts contain fixed labels and sensor IDs for the reference PC. Back up your existing SensorPanel in [SensorPanel Manager](https://www.aida64.com/user-manual/sensorpanel/sensorpanel-manager) before importing one. Confirm NIC 1, the physical disk order, DIMM slots and temperature IDs on your PC.
 
 - `CornerScope.spzip` is an AIDA64-only single page with 49 graphs and 64 values.
 - `CornerScope-Plus.spzip` has 55 graphs and 71 values. Only this layout needs the **向 AIDA64 增强模板输出…** option. Choose **否** (No) if you use the standalone window. Enabling output writes DW1–DW9 and Str1–Str10 to AIDA64’s per-user ImportValues key. It keeps the required GPU sampling active even when minimized. Occupied slots are refused and values still owned by the app are removed on normal exit.

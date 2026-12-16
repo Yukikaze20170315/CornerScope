@@ -133,7 +133,35 @@ int verify(App& app,const wstring& dir,int seconds,SensorMode profile) {
     }
     app.action(About);
     test(app.v.attribution,"visible attribution at launch and on demand");
+    {
+        Fade f;f.start(0,255,200,1000);
+        f.advance(1100);test(f.active()&&f.alpha>=127&&f.alpha<=128,"smooth fade midpoint");
+        f.advance(1380);test(!f.active()&&f.alpha==255,"late ticks skip to fade endpoint");
+        f.start(255,0,180,2000);f.advance(2180);
+        test(!f.active()&&!f.alpha,"fade to transparent");
+        test(app.v.hit(434,564)==ProjectLink&&app.v.hit(779,589)==ProjectLink,"link covers displayed URL");
+        test(app.v.hit(378,552)==CreditBody&&app.v.hit(700,543)==CreditBody,"credit blocks underlying graphs");
+        app.v.blendingCredit=true;
+        draw(1328,nullptr);
+        auto& c=app.surface;
+        auto pos=size_t(615)*1328+475;
+        auto fg=c.pixels()[pos]&0xffffff;
+        c.blendPatch(0);auto bg=c.pixels()[pos]&0xffffff;
+        c.blendPatch(128);auto mid=c.pixels()[pos]&0xffffff;
+        c.blendPatch(255);
+        test(fg!=bg&&mid!=fg&&mid!=bg&&(c.pixels()[pos]&0xffffff)==fg,
+             "credit fades from its real background without accumulation");
+        c.releasePatch();app.v.blendingCredit=false;
+        test(!c.hasPatch(),"no animation buffers retained");
+    }
     for(int w:Widths){
+        app.action(ScaleBase+int(std::find(std::begin(Widths),std::end(Widths),w)-std::begin(Widths)));
+        int opens=app.testOpens;
+        auto oldPage=app.v.page;
+        click(542,575);
+        test(app.testOpens==opens+1&&app.testTarget==ProjectUrl&&app.v.page==oldPage,"URL opens once at each UI scale");
+        click(378,552);
+        test(app.testOpens==opens+1&&app.v.page==oldPage,"avatar does not click through");
         draw(w,nullptr);
         test(app.surface.clipped.empty(),"attribution fits window");
         const auto& c=app.surface;
@@ -149,8 +177,23 @@ int verify(App& app,const wstring& dir,int seconds,SensorMode profile) {
             return ((a^b)&0xffffff)==0;
         }),"cached portrait and credit text are pixel stable");
     }
+    app.action(ScaleBase+3);
+    auto pt=[](int x,int y){return MAKELPARAM(int(lround(x*1328./1120)),int(lround(y*735./620)));};
+    const int countBefore=app.testOpens;
+    SendMessageW(app.hwnd,WM_LBUTTONDOWN,MK_LBUTTON,pt(542,575));
     SendMessageW(app.hwnd,WM_TIMER,4,0);
+    test(app.v.attribution&&app.holdCredit,"held link does not disappear at timeout");
+    SendMessageW(app.hwnd,WM_LBUTTONUP,0,pt(850,560));
+    test(app.testOpens==countBefore&&!app.holdCredit,"drag off cancels open and releases hold");
+    app.action(About);
+    SendMessageW(app.hwnd,WM_MOUSEMOVE,0,pt(545,578));
+    SendMessageW(app.hwnd,WM_TIMER,4,0);
+    test(app.v.attribution&&app.holdCredit,"hover keeps link available after five seconds");
+    SendMessageW(app.hwnd,WM_MOUSELEAVE,0,0);
+    test(!app.v.attribution&&!app.holdCredit,"leave allows the delayed dismissal");
+    app.action(About);SendMessageW(app.hwnd,WM_TIMER,4,0);
     test(!app.v.attribution,"attribution timeout");
+    test(app.v.hit(542,575)!=ProjectLink&&app.v.hit(378,552)!=CreditBody,"no invisible hit targets");
     draw(1120,nullptr);
     test((app.surface.pixels()[552*1120+378]&0xffffff)==Bg,"attribution leaves no residual image");
     test(app.v.hit(450,17)==None,"no upper toolbar");

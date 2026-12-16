@@ -607,6 +607,7 @@ struct Painter {
 };
 }
 int View::hit(float x,float y)const {
+    if(attribution&&CreditBounds.has(x,y))return ProjectLinkBounds.has(x,y)?ProjectLink:CreditBody;
     if(overviewLink().has(x,y))return FirstPage;
     for(int i=0;i<7;i++)if(sideRect(i).has(x,y))return SideLinks[i];
     for(int i=0;i<2;i++)if(controlRect(i).has(x,y))return controls[i];
@@ -637,13 +638,17 @@ int View::scrollLimit(const Display& d) const {
 void render(Canvas& c,const Display& d,const View& v) {
     auto credit=[&](){
         c.flushText();
-        c.box({324,504,472,96},0x102940,10);
-        const bool avatar=c.authorAvatar(378,552,70);
-        const float x=avatar?433.f:340.f;
-        const auto align=avatar?Left:Center;
-        c.text(L"盗版の雪風酱（Yukikaze20170315）",{x,511,780-x,29},19,0xFFFFFF,Strong,align,15);
-        c.text(L"项目维护者 / CornerScope project maintainer",{x,541,780-x,22},13,0xDBEAF4,Normal,align,11);
-        c.text(L"https://github.com/Yukikaze20170315/CornerScope",{x,564,780-x,25},14,0x80E4F1,Number,align,11);
+        if(v.blendingCredit)c.startPatch(CreditBounds);
+        c.box(CreditBounds,0x102940,10);
+        if(!c.authorAvatar(378,552,70))c.icon(0,367,541,0x80E4F1);
+        const float x=ProjectLinkBounds.x;
+        c.text(L"盗版の雪風酱（Yukikaze20170315）",{x,511,780-x,29},19,0xFFFFFF,Strong,Left,15);
+        c.text(L"项目维护者 / CornerScope project maintainer",{x,541,780-x,22},13,0xDBEAF4,Normal,Left,11);
+        const bool hot=ProjectLinkBounds.has(v.mx,v.my);
+        const Color link=hot?0xFFFFFF:0x80E4F1;
+        c.text(ProjectUrl,{x,564,ProjectLinkBounds.w,25},14,link,Number,Left,11);
+        c.line(x,587,x+min(ProjectLinkBounds.w,c.textWidth(ProjectUrl,14,Number)),587,link,1,hot?1.f:.65f);
+        if(v.blendingCredit)c.finishPatch();
     };
     if(d.series.empty()) {
         c.text(L"正在读取本机传感器…",{0,0,1120,620},17,Plain,Normal,Center);

@@ -68,6 +68,42 @@ void Canvas::begin(int w,int h,bool nativeSize) {
     std::fill_n((Color*)bits,size_t(w)*h,Bg);
 }
 bool Canvas::end(){flushText();return true;}
+// Store only the credit region while it is moving. Each animation frame
+// starts from the same two snapshots, so blending never accumulates errors.
+void Canvas::copyPatch(vector<Color>& target){
+    const int w=patch.right-patch.left,h=patch.bottom-patch.top;
+    target.resize(size_t(w)*h);
+    for(int y=0;y<h;y++){
+        const Color* src=static_cast<Color*>(bits)+(patch.top+y)*width+patch.left;
+        std::copy_n(src,w,target.data()+size_t(y)*w);
+    }
+}
+void Canvas::startPatch(Rect bounds){
+    flushText();
+    patch={max(0,iround(bounds.x*sx)-1),max(0,iround(bounds.y*sy)-1),
+           min(width,iround(bounds.right()*sx)+1),min(height,iround(bounds.bottom()*sy)+1)};
+    copyPatch(underlay);
+}
+void Canvas::finishPatch(){
+    flushText();copyPatch(overlay);
+}
+void Canvas::blendPatch(BYTE alpha){
+    if(overlay.empty())return;
+    const int w=patch.right-patch.left,h=patch.bottom-patch.top;
+    const unsigned a=(unsigned(alpha)*256+127)/255;
+    const Color* bottom=underlay.data();
+    const Color* top=overlay.data();
+    for(int y=0;y<h;y++){
+        Color* dst=static_cast<Color*>(bits)+(patch.top+y)*width+patch.left;
+        for(int x=0;x<w;x++)dst[x]=mix(bottom[x],top[x],a);
+        bottom+=w;top+=w;
+    }
+}
+void Canvas::releasePatch(){
+    vector<Color>().swap(underlay);
+    vector<Color>().swap(overlay);
+    patch={};
+}
 inline void Canvas::pixel(int x,int y,Color c,float alpha){
     if(unsigned(x)>=unsigned(width)||unsigned(y)>=unsigned(height)||alpha<=0)return;
     Color& dst=((Color*)bits)[size_t(y)*width+x];

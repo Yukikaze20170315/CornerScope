@@ -1,43 +1,45 @@
 > [!IMPORTANT]
-> I built this with **6.3 Astra Persistent** solely for my own PC. I’m sharing my personal build as-is. I haven’t optimized it for compatibility with other computers. You may need an AI agent to adapt the source to your hardware, drivers and sensor configuration.
+> CornerScope was built with **6.3 Astra Persistent** exclusively for the maintainer’s own PC. This personal build is shared as-is, without compatibility tuning for other computers. You may need an AI agent to adapt the source to your hardware, drivers and sensors.
 
 **English** · [简体中文](README.zh-CN.md)　|　[AAL license](LICENSE) · [GPG-signed license](LICENSE.asc)
 
 # CornerScope
 
-A Windows desktop monitor that fits **32 logical CPU charts and 25 GPU metrics** into one corner of my screen.
+A Windows desktop monitor that shows **per-thread CPU activity and NVIDIA GPU metrics on one timeline**. The reference PC fits 32 logical processor charts and 25 GPU metrics in a 1328 × 735 window.
 
 [**Download the Windows x64 build**](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.3/CornerScope-2.1.3-win-x64.zip) · [Source ZIP](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.3/CornerScope-2.1.3-source.zip) · [Release notes and checksums](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v2.1.3)
 
+The Windows and source ZIPs above correspond to 2.1.3. For a clickable project link and fades on the window and credit banner, [download the main branch](https://github.com/Yukikaze20170315/CornerScope/archive/refs/heads/main.zip) and [build it locally](docs/guide.md#build-and-adapt).
+
 ![CornerScope overview showing CPU histories, GPU engines and pipeline activity, three disks, memory, and network traffic](assets/overview.png)
 
-I wanted to know what was busy when Windows reported 99% GPU usage. In this capture, the 3D engine is nearly full while the Tensor, shader and video engines tell different stories. Each chart covers the same 30 seconds. Click one to inspect it in detail.
+What does 99% GPU usage mean? In this capture, the 3D engine is at **98.8%**, Tensor activity is **11.8%** and the three video encoders are idle. The charts cover the same 30 seconds. Click a chart to see its history in detail. The metrics describe different kinds of work and can overlap.
 
-## What I keep on screen
+## What you can see
 
-- **One chart per logical processor.** The sidebar keeps CPU speed, memory in use, disk activity, send and receive rates, temperatures and device names visible as I change pages.
-- **A closer look at the GPU.** Separate histories for SM activity and occupancy, Tensor and RT work, shader activity, memory bandwidth, three NVENC engines and two NVDEC engines on my RTX 5090.
-- **Readable history.** The default is a 500 ms refresh. A covered window keeps collecting without repainting. A slow counter holds its last valid value up to the edge of the chart. Real interruptions remain visible.
-- **A choice of costs.** The native C++ monitor uses GDI, keeps a bounded in-memory history and runs the optional NVIDIA sampler in a separate process. No service, automatic startup or continuous log file.
+- **CPU and system activity.** Check individual logical processors alongside CPU speed, memory use, disk activity, network traffic and temperatures. The sidebar stays visible as you switch pages.
+- **GPU engines and pipelines.** Inspect SM activity and occupancy, Tensor and RT activity, shaders and memory bandwidth. The RTX 5090 used here also reports three separate video encoders and two decoders.
+- **Continuous history.** A 500 ms refresh and 30-second history are the defaults. A covered window keeps collecting without repainting. A slower counter holds its latest valid reading to the chart edge. Gaps indicate missing data.
+- **Adjustable sampling.** Choose full, paced, light or system monitoring. The native C++ panel uses GDI and a bounded in-memory history. The optional NVIDIA sampler runs in a separate process. The app installs no service or startup entry and writes no continuous log.
 
 [See the GPU grid](assets/gpu-grid.png) · [Inspect the CPU page](assets/cpu.png) · [See what each metric means](docs/guide.md#reading-the-gpu-charts)
 
-## Run it
+## Getting started
 
 1. Download the **Windows x64** ZIP above, extract the entire folder and run `CornerScope.exe`. No build tools are needed. The app UI is in Simplified Chinese. The [English guide](docs/guide.md) maps the controls.
 2. Give rate counters two samples to warm up. Click the left column to switch pages. Right-click anywhere for refresh rate, history length and GPU modes. Press **Esc** for the overview.
 3. For the six extra NVIDIA counters, use an existing CUDA 13.2 CUPTI installation or run **`Setup-NVIDIA.cmd`** once. It offers a verified 13.9 MB download from NVIDIA. Restart the monitor afterwards. Hardware support and permission to use performance counters are required.
-4. For temperatures and power, run your own [AIDA64](https://www.aida64.com/downloads) installation with [shared memory enabled](https://www.aida64.com/user-manual/hardware-monitoring/external-applications). The two included SensorPanel templates are optional and contain my machine’s labels. Back up your current layout before importing either one.
+4. For temperatures and power, run a separately licensed [AIDA64](https://www.aida64.com/downloads) installation with [shared memory enabled](https://www.aida64.com/user-manual/hardware-monitoring/external-applications). Both supplied SensorPanel layouts are optional and use the reference PC’s device labels. Back up your current layout before importing one.
 
-## How much work does it do?
+## Performance on the reference PC
 
-With a game running on my Ryzen 9 9950X3D and RTX 5090, the full half-second setting averaged **0.135% of total CPU capacity** across the window and its sampler. Task Manager averaged **1.220%** in those same intervals. These are measurements of the 2.1 monitoring code on one machine. The public build adds release packaging, attribution and a local runtime check.
+In a game test on a Ryzen 9 9950X3D and RTX 5090, the monitor and its sampling process together averaged **0.135% of total CPU capacity** in full mode at 500 ms. Task Manager averaged **1.220%** over the same intervals. These steady-state measurements cover the 2.1 monitoring code on one machine.
 
-The additional GPU sampling has a cost. In a separate alternating test, whole-board power averaged **3.55 W higher** than with the older two-second setting and the 95th percentile of game submission intervals increased by **0.13 ms**. The game scene varied. [Methods, limits and other modes](docs/measurements.md)
+In a separate alternating test, full sampling at 500 ms drew **3.55 W more whole-board power** on average than paced sampling at 2 s. The 95th percentile of game submission intervals was **0.13 ms higher**. Game scenes varied. [Methods, limits and other modes](docs/measurements.md)
 
-## Before adapting it
+## Compatibility
 
-I used **Windows 11 x64, Ryzen 9 9950X3D, 96 GB RAM, GeForce RTX 5090, NVIDIA driver 621.40, CUDA 13.2.1 and AIDA64 Extreme 8.20.8100**. The NVIDIA adapter selection, CPU click targets, DIMM sensor IDs and templates reflect that setup. AMD and Intel GPU support has not been implemented. A dash indicates unavailable data.
+Tested on **Windows 11 x64, Ryzen 9 9950X3D, 96 GB RAM, GeForce RTX 5090, NVIDIA driver 621.40, CUDA 13.2.1 and AIDA64 Extreme 8.20.8100**. The CPU reader is limited to one Windows processor group and 64 logical processors. Chart click targets assume 32 logical processors. NVIDIA device selection, DIMM sensor IDs and template labels are machine-specific. AMD and Intel GPUs are unsupported. A dash indicates an unavailable reading.
 
 [Build the source and find the hardware assumptions](docs/guide.md#build-and-adapt) · [中文使用与编译指南](docs/guide.zh-CN.md)
 

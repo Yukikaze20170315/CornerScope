@@ -173,6 +173,23 @@ struct Feed {
         if(changed)CloseHandle(changed);
     }
 };
+// Elapsed-time interpolation skips missed frames rather than queuing work.
+struct Fade {
+    ULONGLONG began=0;
+    UINT duration=0;
+    BYTE from=255,to=255,alpha=255;
+    bool active() const {return duration!=0;}
+    void start(BYTE a,BYTE b,UINT ms,ULONGLONG now){
+        began=now;from=a;to=b;alpha=a;duration=ms;
+    }
+    void finish(){duration=0;alpha=to;}
+    void advance(ULONGLONG now){
+        if(!active()||now-began>=duration){finish();return;}
+        float t=float(now-began)/duration;
+        alpha=BYTE(lround(from+(to-from)*t*t*(3-2*t)));
+    }
+};
+enum class WindowTarget { Visible, Minimized, Closed };
 class App {
 public:
     HWND hwnd=nullptr;
@@ -183,6 +200,14 @@ public:
     NativeOutput output;
     Feed feed;
     bool testing=false,tracking=false,redraw=true,mouseTimer=false,creditTimer=false;
+    Fade windowFade,creditFade;
+    WindowTarget target=WindowTarget::Visible;
+    bool frameTimer=false,temporaryLayer=false,wasMinimized=false;
+    bool pendingCredit=false,holdCredit=false;
+#ifdef SCOPE_VERIFY
+    int testOpens=0;
+    wstring testTarget;
+#endif
     int down=None,wheel=0;
     UINT64 bannerUntil=0;
     explicit App(bool test=false):opt(!test),testing(test){opt.load(v);}
@@ -192,7 +217,8 @@ public:
     // 先检查面板内的点。只要有一个点能直接命中面板，就不遍历其他窗口。
     // 否则只按 Z 序处理前方可见且不透明的窗口，使用实际边框和区域去掉已覆盖部分。
     bool obscured() const {
-        if(testing||!live||!IsWindowVisible(hwnd)||IsIconic(hwnd)||GetForegroundWindow()==hwnd)return false;
+        // A layered window at alpha zero cannot win WindowFromPoint during startup.
+        if(testing||!live||windowFade.active()||!IsWindowVisible(hwnd)||IsIconic(hwnd)||GetForegroundWindow()==hwnd)return false;
         DWORD cloak=0;
         if(SUCCEEDED(DwmGetWindowAttribute(hwnd,DWMWA_CLOAKED,&cloak,sizeof(cloak)))&&cloak)return true;
         RECT me{};if(!GetWindowRect(hwnd,&me))return false;
@@ -284,11 +310,118 @@ public:
     void notify(const wstring& msg) {
         v.banner=msg;bannerUntil=GetTickCount64()+3300;refresh();
     }
-    // The headless counter worker shares the monitor's attribution surface.
-    // Start the display time only when the window actually paints.
-    void credit(){
+    // The animation clock exists only during a transition. Sampling is
+    // independent of it and uses the normal interval throughout.
+    bool requestFrames(){
+        if(!frameTimer)frameTimer=SetTimer(hwnd,5,15,nullptr)!=0;
+        return frameTimer;
+    }
+    void retireFrames(){
+        if(frameTimer&&!windowFade.active()&&!creditFade.active()){
+            KillTimer(hwnd,5);frameTimer=false;
+        }
+    }
+    void stopCreditTimer(){
         if(creditTimer)KillTimer(hwnd,4);
-        creditTimer=false;v.attribution=true;refresh();
+        creditTimer=false;
+    }
+    bool pointingAtLink() const {
+        return v.attribution&&ProjectLinkBounds.has(v.mx,v.my);
+    }
+    void finishCredit(bool visible){
+        creditFade.finish();v.blendingCredit=false;
+        surface.releasePatch();
+        v.attribution=visible;pendingCredit=false;holdCredit=false;
+        if(!visible)stopCreditTimer();
+        retireFrames();refresh();
+    }
+    void fadeCredit(bool visible){
+        if(!visible){stopCreditTimer();holdCredit=false;}
+        if(!live||!IsWindowVisible(hwnd)||IsIconic(hwnd)||covered||hidden||locked||screenOff||!requestFrames()){
+            finishCredit(visible);return;
+        }
+        const BYTE start=creditFade.active()?creditFade.alpha:(visible?0:255);
+        creditFade.start(start,visible?255:0,visible?200:180,GetTickCount64());
+        v.blendingCredit=true;
+        refresh();
+    }
+    // Never expire a link between button-down and button-up. Holding it
+    // uses mouse notifications, not a polling timer.
+    void resumeExpiry(){
+        if(holdCredit&&!pointingAtLink()&&down!=ProjectLink)fadeCredit(false);
+    }
+    void credit(){
+        stopCreditTimer();holdCredit=false;
+        if(!v.attribution)pendingCredit=true;
+        v.attribution=true;
+        if(creditFade.active()&&!creditFade.to)fadeCredit(true);
+        refresh();
+    }
+    void clearWindowLayer(){
+        if(!temporaryLayer)return;
+        temporaryLayer=false;
+        const auto style=GetWindowLongPtrW(hwnd,GWL_EXSTYLE);
+        SetWindowLongPtrW(hwnd,GWL_EXSTYLE,style&~LONG_PTR(WS_EX_LAYERED));
+    }
+    void finishWindow(){
+        windowFade.finish();
+        if(target==WindowTarget::Closed){DestroyWindow(hwnd);return;}
+        if(target==WindowTarget::Minimized){
+            target=WindowTarget::Visible;
+            ShowWindow(hwnd,SW_MINIMIZE);
+        }
+        clearWindowLayer();retireFrames();refresh();
+    }
+    void transition(WindowTarget next){
+        if(target==WindowTarget::Closed||(!live&&next==WindowTarget::Visible))return;
+        if(windowFade.active()&&target==next)return;
+        target=next;
+        const bool entering=next==WindowTarget::Visible;
+        if(!live||locked||screenOff||IsIconic(hwnd)||(!entering&&(!IsWindowVisible(hwnd)||covered))){
+            finishWindow();return;
+        }
+        const BYTE start=windowFade.active()?windowFade.alpha:(entering?0:255);
+        if(!temporaryLayer){
+            const auto style=GetWindowLongPtrW(hwnd,GWL_EXSTYLE);
+            if(style&WS_EX_LAYERED){finishWindow();return;}
+            SetLastError(ERROR_SUCCESS);
+            if(!SetWindowLongPtrW(hwnd,GWL_EXSTYLE,style|WS_EX_LAYERED)&&GetLastError()!=ERROR_SUCCESS){
+                finishWindow();return;
+            }
+            temporaryLayer=true;
+        }
+        if(!SetLayeredWindowAttributes(hwnd,0,start,LWA_ALPHA)||!requestFrames()){
+            finishWindow();return;
+        }
+        windowFade.start(start,entering?255:0,entering?220:170,GetTickCount64());
+    }
+    void animationFrame(ULONGLONG now){
+        if(windowFade.active()){
+            windowFade.advance(now);
+            if(!SetLayeredWindowAttributes(hwnd,0,windowFade.alpha,LWA_ALPHA)||!windowFade.active()){
+                bool closing=target==WindowTarget::Closed;
+                finishWindow();
+                if(closing)return;
+            }
+        }
+        if(creditFade.active()){
+            creditFade.advance(now);
+            if(!creditFade.active()||hidden||IsIconic(hwnd)||covered||screenOff||locked){
+                finishCredit(creditFade.to!=0);
+            }else if(surface.hasPatch()){
+                InvalidateRect(hwnd,&surface.patchBounds(),FALSE);
+            }
+        }
+        retireFrames();
+    }
+    void openProject(){
+#ifdef SCOPE_VERIFY
+        if(testing){++testOpens;testTarget=ProjectUrl;return;}
+#endif
+        if((INT_PTR)ShellExecuteW(hwnd,L"open",ProjectUrl,nullptr,nullptr,SW_SHOWNORMAL)<=32){
+            finishCredit(false);
+            notify(L"未能打开项目网址，请检查 Windows 默认浏览器设置");
+        }
     }
     void select(Page page) {
         v.focusDisk=v.focusThread=-1;
@@ -398,7 +531,9 @@ public:
         case Pin:
             v.top=!v.top;opt.dirty=true;
             SetWindowPos(hwnd,v.top?HWND_TOPMOST:HWND_NOTOPMOST,0,0,0,0,SWP_NOSIZE|SWP_NOMOVE|SWP_NOACTIVATE);break;
-        case Minimize:ShowWindow(hwnd,SW_MINIMIZE);return;
+        case Minimize:transition(WindowTarget::Minimized);return;
+        case ProjectLink:openProject();return;
+        case CreditBody:return;
         case Close:PostMessageW(hwnd,WM_CLOSE,0,0);return;
         case NextScreen:shiftScreen();break;
         case PM:
@@ -496,12 +631,19 @@ public:
     void paint() {
         PAINTSTRUCT ps{};auto dc=BeginPaint(hwnd,&ps);RECT r{};GetClientRect(hwnd,&r);
         if(r.right>0&&r.bottom>0&&!IsIconic(hwnd)&&!covered&&!hidden&&!locked&&!screenOff) {
+            if(pendingCredit){
+                pendingCredit=false;
+                // On launch the window's opacity already fades the credit.
+                if(!windowFade.active())fadeCredit(true);
+            }
             if(redraw||r.right!=surface.width||r.bottom!=surface.height) {
                 surface.begin(r.right,r.bottom);
                 render(surface,data,v);redraw=!surface.end();
             }
+            if(v.blendingCredit)surface.blendPatch(creditFade.alpha);
             surface.blit(dc);
-            if(v.attribution&&!creditTimer)creditTimer=SetTimer(hwnd,4,5000,nullptr)!=0;
+            if(v.attribution&&!creditTimer&&!holdCredit&&(!creditFade.active()||creditFade.to))
+                creditTimer=SetTimer(hwnd,4,5000,nullptr)!=0;
         }
         EndPaint(hwnd,&ps);
     }
@@ -513,8 +655,18 @@ public:
             case WM_SHOWWINDOW:
                 if(live){hidden=w==FALSE;visibility();mode();refresh();}
                 break;
+            case WM_SYSCOMMAND:
+                if((w&0xfff0)==SC_MINIMIZE&&!IsIconic(hwnd)&&live){
+                    transition(WindowTarget::Minimized);return 0;
+                }
+                break;
             case WM_SIZE:
-                if(live)visibility();
+                if(live){
+                    const bool restored=wasMinimized&&w!=SIZE_MINIMIZED;
+                    wasMinimized=w==SIZE_MINIMIZED;
+                    if(restored)transition(WindowTarget::Visible);
+                    visibility();
+                }
                 mode();refresh();return 0;
             case WM_ACTIVATE:if(LOWORD(w)!=WA_INACTIVE&&live){visibility();mode();refresh();}break;
             case WM_WTSSESSION_CHANGE:
@@ -553,6 +705,7 @@ public:
                 else if(w==VK_HOME||w==VK_END)scroll(w==VK_HOME?-100000:100000);
                 return 0;
             case WM_MOUSEWHEEL: {
+                if(v.attribution&&CreditBounds.has(v.mx,v.my))return 0;
                 wheel+=GET_WHEEL_DELTA_WPARAM(w);
                 int units=wheel/WHEEL_DELTA;wheel%=WHEEL_DELTA;
                 if(!units)return 0;
@@ -564,18 +717,28 @@ public:
             case WM_MOUSEMOVE: {
                 point(l);
                 if(!tracking){TRACKMOUSEEVENT t{sizeof(t),TME_LEAVE,hwnd,0};TrackMouseEvent(&t);tracking=true;}
-                SetCursor(LoadCursorW(nullptr,v.hit(v.mx,v.my)?IDC_HAND:IDC_ARROW));
+                const int hit=v.hit(v.mx,v.my);
+                SetCursor(LoadCursorW(nullptr,hit!=None&&hit!=CreditBody?IDC_HAND:IDC_ARROW));
+                if(hit==ProjectLink&&creditFade.active()&&!creditFade.to)credit();
+                resumeExpiry();
                 if(!mouseTimer){SetTimer(hwnd,2,65,nullptr);mouseTimer=true;}
                 return 0;
             }
             case WM_TIMER:
                 if(w==2){KillTimer(hwnd,2);mouseTimer=false;refresh();}
                 if(w==3)visibility();
-                if(w==4){KillTimer(hwnd,4);creditTimer=false;v.attribution=false;refresh();}
+                if(w==4&&v.attribution){
+                    stopCreditTimer();
+                    if(pointingAtLink()||down==ProjectLink)holdCredit=true;
+                    else fadeCredit(false);
+                }
+                if(w==5&&frameTimer)animationFrame(GetTickCount64());
                 return 0;
-            case WM_MOUSELEAVE:tracking=false;v.mx=v.my=-1;refresh();return 0;
+            case WM_MOUSELEAVE:tracking=false;v.mx=v.my=-1;resumeExpiry();refresh();return 0;
             case WM_LBUTTONDOWN: {
                 point(l);down=v.hit(v.mx,v.my);
+                if(down==CreditBody){down=None;return 0;}
+                if(down==ProjectLink&&creditFade.active()&&!creditFade.to)credit();
                 if(down==None){
                     POINT point{GET_X_LPARAM(l),GET_Y_LPARAM(l)};ClientToScreen(hwnd,&point);
                     ReleaseCapture();SendMessageW(hwnd,WM_NCLBUTTONDOWN,HTCAPTION,MAKELPARAM(point.x,point.y));return 0;
@@ -583,11 +746,12 @@ public:
                 if(down)SetCapture(hwnd);
                 return 0;
             }
-            case WM_CAPTURECHANGED:down=None;return 0;
+            case WM_CAPTURECHANGED:down=None;resumeExpiry();return 0;
             case WM_LBUTTONUP: {
                 point(l);int which=down;down=None;
                 if(GetCapture()==hwnd)ReleaseCapture();
                 if(which&&which==v.hit(v.mx,v.my))action(which);
+                resumeExpiry();
                 return 0;
             }
             case WM_NCLBUTTONDBLCLK:if(w==HTCAPTION)return 0;break;
@@ -604,9 +768,11 @@ public:
             case SamplingFailed:
                 if(!testing)MessageBoxW(hwnd,L"未能继续采集硬件数据。请关闭并重新启动。",L"CornerScope",MB_OK|MB_ICONWARNING);
                 PostMessageW(hwnd,WM_CLOSE,0,0);return 0;
-            case WM_CLOSE:DestroyWindow(hwnd);return 0;
+            case WM_CLOSE:transition(WindowTarget::Closed);return 0;
             case WM_ENDSESSION:if(w){output.stop();opt.write(v);}return 0;
             case WM_DESTROY:
+                stopCreditTimer();
+                if(frameTimer){KillTimer(hwnd,5);frameTimer=false;}
                 if(powerWatch)UnregisterPowerSettingNotification(powerWatch);
                 if(live)WTSUnRegisterSessionNotification(hwnd);
                 SetEvent(feed.quit);output.stop();opt.write(v);PostQuitMessage(0);return 0;
@@ -640,7 +806,7 @@ public:
         live=true;
         powerWatch=RegisterPowerSettingNotification(hwnd,&GUID_CONSOLE_DISPLAY_STATE,DEVICE_NOTIFY_WINDOW_HANDLE);
         WTSRegisterSessionNotification(hwnd,NOTIFY_FOR_THIS_SESSION);
-        credit();ShowWindow(hwnd,SW_SHOWNOACTIVATE);UpdateWindow(hwnd);
+        credit();transition(WindowTarget::Visible);ShowWindow(hwnd,SW_SHOWNOACTIVATE);UpdateWindow(hwnd);
         visibility();mode();feed.start(hwnd);
         while(GetMessageW(&m,nullptr,0,0)>0){TranslateMessage(&m);DispatchMessageW(&m);}
         return int(m.wParam);
