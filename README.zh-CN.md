@@ -1,7 +1,7 @@
 > [!IMPORTANT]
 > 这是我用 **6.3 Astra Persistent** 专门为自己的电脑制作的桌角监控面板。我没有针对其他电脑做过兼容性优化，只是把个人使用的版本分享出来。如果你想使用，可能需要让 AI Agent 根据你的硬件、驱动和传感器配置自行适配源码。
 
-[English](README.md) · **简体中文**
+[English](README.md) · **简体中文**　|　[AAL 署名保障许可证](LICENSE) · [GPG 签名原文](LICENSE.asc)
 
 # CornerScope
 

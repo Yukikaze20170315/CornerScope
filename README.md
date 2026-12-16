@@ -1,7 +1,7 @@
 > [!IMPORTANT]
 > I built this with **6.3 Astra Persistent** solely for my own PC. I’m sharing my personal build as-is. I haven’t optimized it for compatibility with other computers. You may need an AI agent to adapt the source to your hardware, drivers and sensor configuration.
 
-**English** · [简体中文](README.zh-CN.md)
+**English** · [简体中文](README.zh-CN.md)　|　[AAL license](LICENSE) · [GPG-signed license](LICENSE.asc)
 
 # CornerScope
 
