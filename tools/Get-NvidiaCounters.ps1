@@ -9,13 +9,13 @@ Write-Host '盗版の雪風酱（Yukikaze20170315）  |  项目维护者 / Corne
 Write-Host 'https://github.com/Yukikaze20170315/CornerScope'
 Write-Host ''
 $folder = Join-Path (Split-Path -Parent $PSScriptRoot) 'runtime'
-$package = 'cuda_cupti-windows-x86_64-13.2.75-archive'
+$package = 'cuda_cupti-windows-x86_64-13.5.76-archive'
 $uri = "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cupti/windows-x86_64/$package.zip"
-$zipHash = '4097fd774378c12a5cf8af1cf6c0f647b755981a3494492f300177b451113495'
+$zipHash = '0dfacffb56eb44a316f9ca30c78a7d018806e19f356f8f4940ba867cb586eea8'
 $expected = [ordered]@{
-    'NVIDIA-CUDA-LICENSE.txt' = '0b7b3f1644af45c0e1279e995e5daa5b465997235c16bc86c83dcdf3c3b88b05'
-    'cupti64_2026.1.1.dll' = 'f712563ce77c27b9219f0cc82d18ab39a1abdd734a1669c10d69b3a94fc6630b'
-    'nvperf_host.dll' = '549c362448c0438116579fdc538e9dae4104ac9f0dd4cef2ad166e2d72dabc21'
+    'NVIDIA-CUDA-LICENSE.txt' = '47168f0a8dbfbbbfb80faab15d6dcfbb3d0deeed8f9b15b0f8c4635bd778bd6a'
+    'cupti64_13.dll' = '30bb0a83a716d2f6316c9e17900a09f1cff06f2dd44d0be739e6c3d482595e9e'
+    'nvperf_host.dll' = '93386bd9180c838e84636f5588c4ac1567efa3d1922cf1de477b692edc17b498'
 }
 $missing = @()
 foreach ($name in $expected.Keys) {
@@ -29,14 +29,14 @@ foreach ($name in $expected.Keys) {
     }
 }
 if ($missing.Count -eq 0) {
-    Write-Host 'All optional files are present and match NVIDIA CUPTI 13.2.75.'
+    Write-Host 'All optional files are present and match NVIDIA CUPTI 13.5.76.'
     return
 }
 Write-Host 'Optional setup for RT, FMA, shader and DRAM activity counters.'
 Write-Host 'The basic monitor works without this download.'
-Write-Host 'NVIDIA CUDA license https://docs.nvidia.com/cuda/archive/13.2.1/eula/'
-Write-Host 'Review the terms before downloading. You need a compatible NVIDIA driver.'
-Write-Host "Download 13.9 MB from $uri"
+Write-Host 'NVIDIA CUDA license https://docs.nvidia.com/cuda/eula/index.html'
+Write-Host 'Review the terms before downloading. You need a compatible NVIDIA driver (CUDA 13.5+).'
+Write-Host "Download 17.6 MB from $uri"
 Write-Host "Install missing files only in $folder"
 if (!$Download -and (Read-Host 'Download now? [y/N]') -notin @('y','yes')) {
     Write-Host 'Cancelled. No changes made.'
@@ -57,7 +57,7 @@ try {
     try {
         $files = @{}
         foreach ($name in $missing) {
-            $path = if ($name -eq 'NVIDIA-CUDA-LICENSE.txt') { "$package/LICENSE" } else { "$package/lib/$name" }
+            $path = if ($name -eq 'NVIDIA-CUDA-LICENSE.txt') { "$package/LICENSE" } else { "$package/lib/x64/$name" }
             $entry = $archive.GetEntry($path)
             if ($null -eq $entry) { throw "Expected NVIDIA entry is missing. $name" }
             $inputFile = $entry.Open()

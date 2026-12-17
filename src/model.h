@@ -157,7 +157,7 @@ struct Reader {
 class PmWorker {
     struct Channel;
     Channel* view=nullptr;
-    HANDLE mapping=nullptr, process=nullptr, wake=nullptr;
+    HANDLE mapping=nullptr, process=nullptr, wake=nullptr, job=nullptr;
     SensorMode mode=SensorMode::Windows;
     ULONGLONG retryAfter=0;
     bool failed=false;

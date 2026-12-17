@@ -6,7 +6,7 @@
 
 ## 首次使用
 
-下载 [Windows x64 成品](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.3/CornerScope-2.1.3-win-x64.zip)，完整解压到有写入权限的目录，运行 `CornerScope.exe`。启动时显示头像、双语作者名与身份以及项目网址，约 5 秒后自动消失。头像已嵌入程序，离线也能显示。曲线从右向左积累，部分速率在第二个样本才出现。程序不安装服务，不设置自启。
+下载 [Windows x64 成品](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.2.0/CornerScope-2.2.0-win-x64.zip)，完整解压到有写入权限的目录，运行 `CornerScope.exe`。启动时显示头像、双语作者名与身份以及可点击项目网址，约 5 秒后自动消失。头像已嵌入程序，离线也能显示。曲线从右向左积累，部分速率在第二个样本才出现。程序不安装服务，不设置自启。
 
 程序界面是简体中文。项目介绍、操作说明和实测报告可以通过页首的语言链接切换。GitHub 自动生成的源码归档不包含编译好的程序。
 
@@ -22,11 +22,11 @@
 | 后台记录 | 默认完全遮挡后继续采集、停止绘图。最小化后默认暂停，右键可单独设置。锁屏和关屏时暂停 |
 | 查看署名 | 右击选择“作者署名”。F1 打开随包的中文说明 |
 
-### 主分支构建的署名链接与渐变
+### 署名链接与渐变
 
-使用主分支源码构建时，右击窗口选择“作者署名”，点击带下划线的网址即可通过 Windows 默认浏览器打开项目主页。指针停在链接上时，署名不会因超时而消失。按下后移到链接外再松开可以取消。链接只在点击后打开。
+右击窗口选择“作者署名”，点击带下划线的网址即可通过 Windows 默认浏览器打开项目主页。指针停在链接上时，署名不会因超时而消失。按下后移到链接外再松开可以取消。链接只在点击后打开。
 
-主窗口在启动、关闭、最小化和恢复时渐变，单独显示署名时只有署名区域渐变。过渡结束后停止动画定时器并撤销临时透明样式。监控仍按所选间隔更新。GitHub 上的 2.1.3 成品提供静态署名，以上交互需从主分支编译。
+主窗口在启动、关闭、最小化和恢复时渐变，单独显示署名时只有署名区域渐变。过渡结束后停止动画定时器并撤销临时透明样式。监控仍按所选间隔更新。
 
 正常退出时将显示偏好保存到 `%LOCALAPPDATA%\CornerScope\view.ini`。历史留在内存中。监控程序本身不下载依赖，只有主动运行可选工具并确认后才会联系 NVIDIA。
 
@@ -36,19 +36,19 @@
 
 | 常驻模式 | 项目数 | 采样方式 |
 |---|---:|---|
-| 全项常开 | 25 | 默认档。每次刷新都读 Windows 与 GPM，另用 CUPTI 短采 6 项，每次约 13 毫秒 |
-| 全项分时 | 25 | 其中 6 项每 4 秒采一次，刷新设为 5 秒时每 5 秒采一次 |
-| 轻量常开 | 19 | 只读 Windows 与 GPM，6 项 CUPTI 专用读数不可用 |
-| 系统监控 | 9 | 读取 Windows 3D、复制、显存和视频引擎，释放独立的 NVIDIA 采集进程 |
+| 全项常开 | 25 | 默认档。每次刷新读 Windows 与 GPM，并维护持久 CUPTI 会话每次读取约 13 毫秒（不反复重配硬件计数器；开启期间驱动会关闭部分显卡时钟门控并增加约 40–80 W 板卡功耗） |
+| 全项分时 | 25 | 维持持久 CUPTI 会话，其中 6 项每 4 秒读取一次（刷新设为 5 秒时每 5 秒读取一次） |
+| 轻量常开 | 19 | 只读 Windows 与 GPM，无额外硬件采样功耗、零停顿，6 项 CUPTI 专用读数不可用 |
+| 系统监控 | 9 | 读取 Windows 3D、复制、显存和视频引擎，立即释放独立的 NVIDIA 采集进程 |
 
-“加长采样”会把单次短采延长到约 52 毫秒，可能增加功耗。持续时间等于所选历史时长，可以提前结束，到时恢复原模式。
+“加长采样”会把单次采样窗口延长到约 52 毫秒。持续时间等于所选历史时长，可以提前结束，到时恢复原模式。最小化暂停、切回轻量／系统监控或正常退出时，采集子进程会立即完整停止并释放 CUPTI 硬件状态，恢复显卡原生时钟门控与功耗。
 
 ### 启用 6 张额外图表
 
-1. 如果已经安装了 CUDA Toolkit 13.2.1 和对应的 CUPTI，可以先直接试用全项常开。
-2. 否则先退出 CornerScope，阅读 [NVIDIA 许可条款](https://docs.nvidia.com/cuda/archive/13.2.1/eula/)，再运行成品根目录的 `Setup-NVIDIA.cmd`。输入 **Y**，工具会从 NVIDIA 官方下载约 13.9 MB 的 CUPTI 13.2.75 归档，校验压缩包和所需文件的 SHA-256，只在同目录的 `runtime` 下补齐缺少的组件。已有同名文件不一致时会停止，不覆盖文件。
-3. 重新启动面板。需要匹配的驱动、硬件支持和[计数器访问权限](https://developer.nvidia.com/nvidia-development-tools-solutions-err_nvgpuctrperm-permission-issue-performance-counters)。NVIDIA 库还可能需要 [Microsoft Visual C++ x64 运行库](https://aka.ms/vs/17/release/vc_redist.x64.exe)。
-4. 如果本机策略不允许运行脚本，可以安装带 CUPTI 的 [CUDA Toolkit](https://developer.nvidia.com/cuda-13-2-1-download-archive)，或自行从 [NVIDIA 官方归档](https://developer.download.nvidia.com/compute/cuda/redist/cuda_cupti/windows-x86_64/cuda_cupti-windows-x86_64-13.2.75-archive.zip) 获取。先对照[下载工具](../tools/Get-NvidiaCounters.ps1)里的 SHA-256，再把归档中的 `lib/nvperf_host.dll` 放到发行包 `runtime` 目录，和 `cupti64_2026.1.1.dll` 放在一起。
+1. 如果已经安装了 CUDA Toolkit 13.5（或 13.2）及 CUPTI，可以先直接运行程序，程序会自动优先加载最新的 CUDA 13.x CUPTI。
+2. 否则先退出 CornerScope，阅读 [NVIDIA 许可条款](https://docs.nvidia.com/cuda/eula/index.html)，再运行成品根目录的 `Setup-NVIDIA.cmd`。输入 **Y**，工具会从 NVIDIA 官方下载约 17.6 MB 的 CUPTI 13.5.76 归档，校验压缩包和所需文件的 SHA-256，只在同目录的 `runtime` 下补齐缺少的组件。已有同名文件不一致时会停止，不覆盖文件。
+3. 重新启动面板。需要匹配的驱动（使用 CUPTI 13.5.76 需支持 CUDA 13.5 的驱动）、硬件支持和[计数器访问权限](https://developer.nvidia.com/nvidia-development-tools-solutions-err_nvgpuctrperm-permission-issue-performance-counters)。NVIDIA 库还可能需要 [Microsoft Visual C++ x64 运行库](https://aka.ms/vs/17/release/vc_redist.x64.exe)。
+4. 如果本机策略不允许运行脚本，可以安装带 CUPTI 的 [CUDA Toolkit 13.5.1](https://developer.nvidia.com/cuda-downloads)，或自行从 [NVIDIA 官方归档](https://developer.download.nvidia.com/compute/cuda/redist/cuda_cupti/windows-x86_64/cuda_cupti-windows-x86_64-13.5.76-archive.zip) 获取。先对照[下载工具](../tools/Get-NvidiaCounters.ps1)里的 SHA-256，再把归档中的 `lib/x64/nvperf_host.dll` 放到发行包 `runtime` 目录，和 `cupti64_13.dll` 放在一起。
 
 横线表示没有有效读数。若显示“采样受限”，把鼠标悬停在总览上查看原因。另一个分析工具或另一份独立运行的面板可能占用硬件计数器。停止冲突的采集后，等待程序重试。读取这些指标无需导入 AIDA64 模板。
 
@@ -70,7 +70,7 @@
 
 ## 编译与适配
 
-使用 Windows 11 x64、Visual Studio 2022 Build Tools 的 C++ x64 工具、Windows SDK 以及 CUDA 13.2 的 NVML 和 CUPTI 头文件。在源码根目录用 PowerShell 运行以下命令，每次使用新的输出目录。
+使用 Windows 11 x64、Visual Studio 2022 Build Tools 的 C++ x64 工具、Windows SDK 以及 CUDA 13.5（或 13.2）的 NVML 和 CUPTI 头文件。在源码根目录用 PowerShell 运行以下命令，每次使用新的输出目录。
 
 ```powershell
 .\src\build.ps1 -OutputDirectory "$env:TEMP\CornerScope-build"
@@ -82,13 +82,13 @@
 |---|---|
 | [sensors.cpp](../src/sensors.cpp) | NVIDIA 显卡筛选、物理网卡选择、磁盘枚举、DIMM 2/4 和 AIDA64 温度编号 |
 | [pages.cpp](../src/pages.cpp) | 线程图随逻辑处理器数量绘制，点击区域仍按 32 线程计算。左栏固定三个磁盘区 |
-| [counters.cpp](../src/counters.cpp) | NVML 设备 0、单次可采集的指标、CUDA 13.2 路径和本地库版本校验。多卡机器先统一显卡映射 |
+| [counters.cpp](../src/counters.cpp) | NVML 设备 0、单次可采集的指标、CUDA 13.x 路径和本地库 13.5.76 / 13.2.75 版本校验。多卡机器先统一显卡映射 |
 | [template.cpp](../src/template.cpp) | 原生模板中的型号、容量上限、传感器编号和分辨率 |
 | [verify.inl](../src/verify.inl) | 换硬件时一起调整参考机断言 |
 
 ## 验证发行包
 
-从[发行页](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v2.1.3)下载 ZIP、`SHA256SUMS.txt` 和 `SHA256SUMS.txt.asc`。项目公钥见 [SIGNING-KEY.asc](../SIGNING-KEY.asc)。信任它之前请先核对指纹。
+从[发行页](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v2.2.0)下载 ZIP、`SHA256SUMS.txt` 和 `SHA256SUMS.txt.asc`。项目公钥见 [SIGNING-KEY.asc](../SIGNING-KEY.asc)。信任它之前请先核对指纹。
 
 ```text
 DBF1 2962 48D5 62AE 1EB0  E60F EE1D 2BD2 CD6E 1583
@@ -98,7 +98,7 @@ DBF1 2962 48D5 62AE 1EB0  E60F EE1D 2BD2 CD6E 1583
 gpg --show-keys --fingerprint SIGNING-KEY.asc
 gpg --import SIGNING-KEY.asc
 gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt
-Get-FileHash -Algorithm SHA256 CornerScope-2.1.3-win-x64.zip
+Get-FileHash -Algorithm SHA256 CornerScope-2.2.0-win-x64.zip
 gpg --verify LICENSE.asc
 ```
 

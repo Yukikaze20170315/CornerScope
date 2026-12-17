@@ -549,8 +549,9 @@ public:
         case Sensor:
             MessageBoxW(hwnd,L"面板只读 AIDA64_SensorValues。若温度为横线，请在 AIDA64 的“文件 → 设置 → 硬件监视 → 外部程序”中"
                          L"启用共享内存，勾选 CPU、DIMM2、DIMM4、显卡与各硬盘温度。\n\n"
-                         L"轻量常开用 NVML GPM 补充 SM、Tensor、FP32 等。全项常开另用 CUPTI，随刷新短采 FMA、RT、着色器和 DRAM。"
-                         L"短采样可能漏掉尖峰。数据不足时显示横线，切换到仅系统监控可释放 NVIDIA 采集进程。"
+                         L"轻量常开用 NVML GPM 补充 SM、Tensor、FP32 等 19 项，零额外硬件采样功耗。"
+                         L"全项常开另建持久 CUPTI 会话，仅启停读取而不反复重配硬件，以补全 FMA、RT、着色器和 DRAM 6 项；"
+                         L"开启期间驱动会关闭部分显卡时钟门控并增加板卡功耗，最小化、切轻量或退出即释放。"
                          L"若驱动限制访问，可退出后右击程序以管理员身份运行。",L"数据来源",MB_OK|MB_ICONINFORMATION);break;
         case About:credit();return;
         case Help: {
@@ -591,12 +592,12 @@ public:
                 for(int i=0;i<int(std::size(IntervalsMs));i++)
                     item(dest,RateBase+i,L"每 "+intervalText(IntervalsMs[i]),v.intervalMs==IntervalsMs[i]);
             } else {
-                item(dest,ProfileBase+2,L"全项常开    25 项随刷新更新",!v.pmAllowed&&v.profile==SensorMode::Full);
-                item(dest,ProfileBase+3,L"全项分时    6 项每 "+intervalText(detailPeriodMs(SensorMode::Paced,v.intervalMs))+L"短采",!v.pmAllowed&&v.profile==SensorMode::Paced);
-                item(dest,ProfileBase+1,L"轻量常开    仅启用 GPM 和系统指标",!v.pmAllowed&&v.profile==SensorMode::Gpm);
+                item(dest,ProfileBase+2,L"全项常开    25 项随刷新更新（持续启用 CUPTI，额外功耗较高）",!v.pmAllowed&&v.profile==SensorMode::Full);
+                item(dest,ProfileBase+3,L"全项分时    6 项每 "+intervalText(detailPeriodMs(SensorMode::Paced,v.intervalMs))+L"读取",!v.pmAllowed&&v.profile==SensorMode::Paced);
+                item(dest,ProfileBase+1,L"轻量常开    19 项 GPM 与系统指标（低功耗无卡顿）",!v.pmAllowed&&v.profile==SensorMode::Gpm);
                 item(dest,ProfileBase,L"系统监控    不加载 NVIDIA 采集库",!v.pmAllowed&&v.profile==SensorMode::Windows);
                 AppendMenuW(dest,MF_SEPARATOR,0,nullptr);
-                item(dest,PM,v.pmAllowed?L"结束加长采样":fmt(L"加长采样 %d 秒    额外功耗较高",v.span),v.pmAllowed);
+                item(dest,PM,v.pmAllowed?L"结束加长采样":fmt(L"加长采样 %d 秒    52 ms 采样窗",v.span),v.pmAllowed);
             }
         };
         if(which!=Menu){fill(root,which);popup(root);return;}

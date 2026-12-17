@@ -7,9 +7,9 @@
 
 CornerScope 是一款 Windows 桌角性能监控面板，将 **CPU 各线程和 NVIDIA 显卡各模块的活动放在同一条时间轴上**。在参考电脑上，1328 × 735 的窗口可以同时显示 32 个逻辑处理器的历史图和 25 项显卡指标。
 
-[**下载 Windows x64 成品**](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.3/CornerScope-2.1.3-win-x64.zip) · [下载源码](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.3/CornerScope-2.1.3-source.zip) · [发行说明与校验文件](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v2.1.3)
+[**下载 Windows x64 成品（v2.2.0）**](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.2.0/CornerScope-2.2.0-win-x64.zip) · [下载源码](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.2.0/CornerScope-2.2.0-source.zip) · [发行说明与校验文件](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v2.2.0)
 
-上方的成品和源码包对应 2.1.3。要使用可点击的项目网址以及窗口和署名的渐入渐出效果，请[下载主分支源码](https://github.com/Yukikaze20170315/CornerScope/archive/refs/heads/main.zip)并按[编译指南](docs/guide.zh-CN.md#编译与适配)构建。
+2.2.0 将 CUPTI 采集重构为持久会话（不再每半秒反复重配和关闭硬件计数器），彻底消除了高负载 3D 游戏下的整卡停顿和叠加录屏触发 TDR 黑屏问题；同时将内置与配套支持升级至 NVIDIA CUPTI 13.5.76（CUDA 13.5.1），补齐子进程 Job Object 绑定与 5 秒退出回收兜底，并正式包含可点击署名链接与整窗／署名渐入渐出动画。
 
 ![桌角总览，包含逐线程 CPU 历史、显卡引擎和管线活动、三块磁盘、内存与网络](assets/overview.png)
 
@@ -28,18 +28,16 @@ CornerScope 是一款 Windows 桌角性能监控面板，将 **CPU 各线程和 
 
 1. 下载上面的 **Windows x64 成品**，完整解压整个目录，运行 `CornerScope.exe`。不用安装开发工具。程序界面是简体中文。[完整使用说明](docs/guide.zh-CN.md)
 2. 部分速率要等第二次采样才会出现。点左栏切页，右键可以设置刷新间隔、历史时长和显卡采样方式。按 **Esc** 回到总览。
-3. 要看 6 项额外的显卡计数器，可以沿用已安装的 CUDA 13.2 CUPTI，或运行一次 **`Setup-NVIDIA.cmd`**。确认后工具会从 NVIDIA 官方下载约 13.9 MB 的文件并校验，完成后重启面板。还需要显卡支持，并有权访问性能计数器。
+3. 要看 6 项额外的显卡计数器，可沿用已安装的 CUDA 13.5（或 13.2）CUPTI，或运行一次 **`Setup-NVIDIA.cmd`**。确认后工具会从 NVIDIA 官方下载约 17.6 MB 的 CUPTI 13.5.76 归档并校验，完成后重启面板。持久开启 CUPTI 期间，NVIDIA 驱动会关闭部分显卡时钟门控并增加约 40–80 W 板卡功耗；如更看重省电，可随时右键切换「轻量常开」（保留 19 项，无额外硬件采样功耗）。
 4. 查看温度与功耗时，需要另行运行已授权的 [AIDA64](https://www.aida64.com/downloads)，并[启用共享内存](https://www.aida64.com/user-manual/hardware-monitoring/external-applications)。附带的两份 SensorPanel 布局均为可选项，使用参考电脑的硬件标签。导入前请先备份原布局。
 
 ## 参考电脑上的性能开销
 
-在锐龙 9 9950X3D 与 RTX 5090 的单机游戏测试中，全项半秒档的窗口与采集进程合计平均占整机 CPU 的 **0.135%**。相同时段内，任务管理器平均占 **1.220%**。这组数据测量了 2.1 监控代码的稳态开销。
-
-另一次交替测试中，与 2 秒分时档相比，半秒全项档的整卡平均功耗高 **3.55 W**，游戏提交间隔的第 95 百分位高 **0.13 毫秒**。游戏场景随时间变化。[测量方法、限制与其他档位](docs/measurements.zh-CN.md)
+在锐龙 9 9950X3D 与 RTX 5090 的满载 3D 游戏测试中，**2.2.0** 全项半秒档的窗口与采集进程合计平均占整机 CPU 的 **0.032%–0.050%**（较 2.1.x 的 0.135% 明显下降），稳态 30 秒采集实现 **0 次 >15 ms GPU 队列停摆**与 **0 次 >12 ms 游戏帧尖峰**（211.9 FPS，最大单帧 8.08 ms），进程硬盘读写为 0。持久开启 CUPTI 期间满载板卡功耗增加约 44 W（507 W → 551 W），切到轻量常开、最小化或退出后即恢复原生功耗。[测量方法、限制与其他档位](docs/measurements.zh-CN.md)
 
 ## 兼容性
 
-实测环境为 **Windows 11 x64、锐龙 9 9950X3D、96 GB 内存、GeForce RTX 5090、NVIDIA 驱动 621.40、CUDA 13.2.1 和 AIDA64 Extreme 8.20.8100**。CPU 读取限于一个 Windows 处理器组，最多 64 个逻辑处理器，图表点击区域按 32 个逻辑处理器设计。显卡选择、内存温度编号和模板标签依赖参考机配置。未实现 AMD 和 Intel 显卡支持。横线表示暂无有效读数。
+实测环境为 **Windows 11 x64、锐龙 9 9950X3D、96 GB 内存、GeForce RTX 5090、NVIDIA 驱动 621.40、CUDA 13.5.1（CUPTI 13.5.76）和 AIDA64 Extreme 8.20.8100**。CPU 读取限于一个 Windows 处理器组，最多 64 个逻辑处理器，图表点击区域按 32 个逻辑处理器设计。显卡选择、内存温度编号和模板标签依赖参考机配置。未实现 AMD 和 Intel 显卡支持。横线表示暂无有效读数。
 
 [编译步骤与硬件适配位置](docs/guide.zh-CN.md#编译与适配) · [English guide](docs/guide.md)
 

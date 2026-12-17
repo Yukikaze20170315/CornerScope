@@ -6,7 +6,7 @@ This monitor was made with **6.3 Astra Persistent** for the maintainer’s perso
 
 ## First launch
 
-Download [the prebuilt Windows x64 ZIP](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.1.3/CornerScope-2.1.3-win-x64.zip), extract it into a writable folder and run `CornerScope.exe`. Keep the files together. The startup banner shows the author's portrait, bilingual name and role, and project URL for five seconds. The portrait is embedded in the executable and works offline. Sensor histories start empty and fill from right to left. No installer, service or auto-start entry is needed.
+Download [the prebuilt Windows x64 ZIP](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.2.0/CornerScope-2.2.0-win-x64.zip), extract it into a writable folder and run `CornerScope.exe`. Keep the files together. The startup banner shows the author's portrait, bilingual name and role, and clickable project URL for five seconds. The portrait is embedded in the executable and works offline. Sensor histories start empty and fill from right to left. No installer, service or auto-start entry is needed.
 
 The app itself is in Simplified Chinese. Use the English or Chinese links at the top of the documentation to switch languages. The Windows build and source ZIP serve different purposes. GitHub’s automatic source archives contain no executable.
 
@@ -24,11 +24,11 @@ The app itself is in Simplified Chinese. Use the English or Chinese links at the
 | 被遮挡时继续记录 · record while covered | On by default. Painting stops while fully covered. Minimized recording is separate and off by default. Locking the session or turning off the display pauses collection. |
 | 作者署名 · attribution | Show the project credit again. F1 opens the bundled Chinese instructions. |
 
-### Interactive credit in builds from main
+### Interactive credit and window transitions
 
 Right-click the panel, select **作者署名** and click the underlined URL to open the project in the default Windows browser. Hovering keeps the link available after the five-second timeout. Press and drag off the link before releasing to cancel. The app opens the URL only on a click.
 
-The window fades on startup, close, minimize and restore. Showing the attribution separately fades just the banner. Animation timers stop and the temporary layered window style is removed after the transition. Hardware updates keep their selected cadence. The 2.1.3 download has a static credit. Build the main branch to use these interactions.
+The window fades on startup, close, minimize and restore. Showing the attribution separately fades just the banner. Animation timers stop and the temporary layered window style is removed after the transition. Hardware updates keep their selected cadence.
 
 Preferences are saved on normal exit in `%LOCALAPPDATA%\CornerScope\view.ini`. History lives in memory. The app itself does not fetch dependencies. The optional setup tool contacts NVIDIA only after you choose to download.
 
@@ -38,19 +38,19 @@ The monitor has four persistent GPU modes under **显卡采样**. The counts bel
 
 | Mode | Metrics | Sampling |
 |---|---:|---|
-| 全项常开 · full | 25 | The default. Reads Windows and GPM at each refresh and samples six additional CUPTI metrics for roughly 13 ms. |
-| 全项分时 · paced | 25 | Six counters are sampled every 4 s, or every 5 s if the display interval is 5 s. |
-| 轻量常开 · light | 19 | Uses Windows and GPM. The six CUPTI-only fields are unavailable. |
-| 系统监控 · system | 9 | Windows 3D, copy, memory and video counters. Releases the NVIDIA helper. |
+| 全项常开 · full | 25 | The default. Reads Windows and GPM at each refresh and keeps a persistent CUPTI session (reading ~13 ms per refresh without reconfiguring hardware counters). Keeping CUPTI active disables some GPU clock gating and adds ~40–80 W board power on the reference RTX 5090. |
+| 全项分时 · paced | 25 | Uses the same persistent CUPTI session, reading the six CUPTI metrics every 4 s (or every 5 s if the display interval is 5 s). |
+| 轻量常开 · light | 19 | Uses Windows and GPM only. Zero extra hardware-sampling power and zero stalls; the six CUPTI-only fields are unavailable. |
+| 系统监控 · system | 9 | Windows 3D, copy, memory and video counters. Releases the NVIDIA helper immediately. |
 
-加长采样 temporarily extends the short capture to about 52 ms. It runs for one history window or until stopped. It can increase power consumption. The monitor returns to the selected persistent mode afterwards.
+加长采样 temporarily extends the CUPTI read window to about 52 ms. It runs for one history window or until stopped, then returns to the selected persistent mode. Minimizing (when background recording is off), switching to Light/System mode, or exiting cleanly stops and disables the CUPTI session so GPU clock gating and native power draw return immediately.
 
 ### Enable the six extra charts
 
-1. If CUDA Toolkit 13.2.1 is installed with CUPTI in its standard location, start the monitor first. You may already have everything needed.
-2. Otherwise, close CornerScope, read [NVIDIA's terms](https://docs.nvidia.com/cuda/archive/13.2.1/eula/) and run `Setup-NVIDIA.cmd` from the extracted Windows package. Choose **Y** to fetch the official 13.9 MB CUPTI 13.2.75 archive. The script checks the SHA-256 of the archive and each selected file. It installs the missing companion locally in `runtime` and leaves other files alone. It needs no administrator rights to write a user-owned folder.
-3. Restart the app. An appropriate NVIDIA driver, supported hardware and access to [performance counters](https://developer.nvidia.com/nvidia-development-tools-solutions-err_nvgpuctrperm-permission-issue-performance-counters) are still required. The [Microsoft Visual C++ x64 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe) may be needed by the NVIDIA libraries.
-4. If local policy blocks the script, install the matching [CUDA Toolkit from NVIDIA](https://developer.nvidia.com/cuda-13-2-1-download-archive) with CUPTI, or obtain the [official Windows archive](https://developer.download.nvidia.com/compute/cuda/redist/cuda_cupti/windows-x86_64/cuda_cupti-windows-x86_64-13.2.75-archive.zip) yourself. Compare its SHA-256 with the value in [the helper](../tools/Get-NvidiaCounters.ps1). Copy only the matching `lib/nvperf_host.dll` into the release’s `runtime` directory next to `cupti64_2026.1.1.dll`.
+1. If CUDA Toolkit 13.5 (or 13.2) is installed with CUPTI in its standard location, start the monitor first. CornerScope automatically loads the newest CUDA 13.x CUPTI installation.
+2. Otherwise, close CornerScope, read [NVIDIA's terms](https://docs.nvidia.com/cuda/eula/index.html) and run `Setup-NVIDIA.cmd` from the extracted Windows package. Choose **Y** to fetch the official 17.6 MB CUPTI 13.5.76 archive. The script checks the SHA-256 of the archive and each selected file. It installs the missing companion locally in `runtime` and leaves other files alone. It needs no administrator rights to write a user-owned folder.
+3. Restart the app. A compatible NVIDIA driver (supporting CUDA 13.5 for CUPTI 13.5.76), supported hardware and access to [performance counters](https://developer.nvidia.com/nvidia-development-tools-solutions-err_nvgpuctrperm-permission-issue-performance-counters) are still required. The [Microsoft Visual C++ x64 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe) may be needed by the NVIDIA libraries.
+4. If local policy blocks the script, install [CUDA Toolkit 13.5.1](https://developer.nvidia.com/cuda-downloads) with CUPTI, or obtain the [official Windows archive](https://developer.download.nvidia.com/compute/cuda/redist/cuda_cupti/windows-x86_64/cuda_cupti-windows-x86_64-13.5.76-archive.zip) yourself. Compare its SHA-256 with the value in [the helper](../tools/Get-NvidiaCounters.ps1). Copy only the matching `lib/x64/nvperf_host.dll` into the release’s `runtime` directory next to `cupti64_13.dll`.
 
 A dash means no usable reading. Check the tooltip over 总览 if 采样受限 appears. Another profiler or independent copy of the monitor can temporarily occupy the hardware counters. Stop the competing collection and let the sampler retry. GPU monitoring does not require changing the AIDA64 layout.
 
@@ -72,7 +72,7 @@ Both supplied 1328 × 735 SPZIP layouts contain fixed labels and sensor IDs for 
 
 ## Build and adapt
 
-Use Windows 11 x64, Visual Studio 2022 Build Tools with C++ x64 tools, a Windows SDK and the CUDA 13.2 NVML/CUPTI headers. Run in PowerShell from the source root. Use a new output directory each time.
+Use Windows 11 x64, Visual Studio 2022 Build Tools with C++ x64 tools, a Windows SDK and CUDA 13.5 (or 13.2) NVML/CUPTI headers. Run in PowerShell from the source root. Use a new output directory each time.
 
 ```powershell
 .\src\build.ps1 -OutputDirectory "$env:TEMP\CornerScope-build"
@@ -84,13 +84,13 @@ The build produces the executable and both SPZIP layouts. To check a build on ha
 |---|---|
 | [sensors.cpp](../src/sensors.cpp) | NVIDIA-only adapter selection, physical NIC choice, disk enumeration, DIMM 2/4 and AIDA64 sensor IDs. |
 | [pages.cpp](../src/pages.cpp) | The overview can draw different thread counts but click targets use 32 logical processors. The sidebar shows three disks. |
-| [counters.cpp](../src/counters.cpp) | NVML device 0, single-pass GPU metrics, CUDA 13.2 paths and pinned app-local binary versions. Pair adapters by identity before using multiple GPUs. |
+| [counters.cpp](../src/counters.cpp) | NVML device 0, single-pass GPU metrics, CUDA 13.x paths and pinned app-local CUPTI 13.5.76 / 13.2.75 hashes. Pair adapters by identity before using multiple GPUs. |
 | [template.cpp](../src/template.cpp) | CPU, GPU, RAM and disk labels, capacity ranges, sensor IDs and screen size in the optional native layouts. |
 | [verify.inl](../src/verify.inl) | Update the reference-machine assertions when porting the layout. |
 
 ## Verify a release
 
-Download the ZIP, `SHA256SUMS.txt` and `SHA256SUMS.txt.asc` from the [release page](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v2.1.3). The public project key is [SIGNING-KEY.asc](../SIGNING-KEY.asc). Compare the fingerprint before relying on it.
+Download the ZIP, `SHA256SUMS.txt` and `SHA256SUMS.txt.asc` from the [release page](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v2.2.0). The public project key is [SIGNING-KEY.asc](../SIGNING-KEY.asc). Compare the fingerprint before relying on it.
 
 ```text
 DBF1 2962 48D5 62AE 1EB0  E60F EE1D 2BD2 CD6E 1583
@@ -100,7 +100,7 @@ DBF1 2962 48D5 62AE 1EB0  E60F EE1D 2BD2 CD6E 1583
 gpg --show-keys --fingerprint SIGNING-KEY.asc
 gpg --import SIGNING-KEY.asc
 gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt
-Get-FileHash -Algorithm SHA256 CornerScope-2.1.3-win-x64.zip
+Get-FileHash -Algorithm SHA256 CornerScope-2.2.0-win-x64.zip
 gpg --verify LICENSE.asc
 ```
 

@@ -48,3 +48,14 @@ The overview and CPU images were captured during the gaming test. The GPU grid s
 The full-mode verifier passed 373 checks on the reference PC. Two steady-state runs of about 36 seconds each used full sampling every 500 ms. The monitor and worker together averaged 0.1031% of total CPU capacity before the change and 0.1027% afterwards. Neither run showed an increase in process read or write bytes. This small difference does not establish a performance improvement.
 
 With sensor input paused in the test window, no extra animation frames or paints were observed during the static credit hold or the idle interval after it disappeared. Transitions use pixel blending or desktop composition while playing. The animation timer and temporary layered style are released at the end.
+
+## v2.2.0 persistent CUPTI session and CUPTI 13.5.76
+
+In 2.1.x, calling `cuptiPmSamplingEnable`, `cuptiPmSamplingSetConfig` and `cuptiPmSamplingDisable` on every 500 ms tick caused 46–50 ms GPU queue freezes under heavy 3D load (~11% of cycles on the reference RTX 5090 with HAGS enabled) and could escalate to a 3D engine TDR timeout when combined with high-rate capture such as OBS.
+
+Version 2.2.0 keeps a single persistent CUPTI session (`Start → 13 ms → Stop → DecodeData` per refresh, with `SetConfig` and `Disable` only on session open/close) and upgrades bundled CUPTI support to 13.5.76 (CUDA 13.5.1):
+
+- **Reference game test (full 500 ms mode, 30 s steady-state, 6,358 frames):** 211.9 FPS, P99 6.57 ms, max 8.08 ms, **0 frame spikes > 12 ms**, **0 GPU queue freezes > 15 ms** (max 7.21 ms), 0 TDR events.
+- **CPU and disk overhead:** 0.032%–0.050% of 32-thread host CPU (UI + worker combined), 0 B process disk read/write, stable private memory across 600 accelerated stress cycles (+0.00 MB).
+- **Power trade-off:** Keeping the hardware performance monitor enabled disables some GPU clock gating (~44 W higher board power under full 3D load: 507 W → 551 W). Closing the app (232 ms total including the 170 ms fade-out), minimizing, or switching to Light (NVML GPM) mode immediately disables CUPTI and restores native power draw.
+- **Automated verification:** Both system CUDA 13.5.1 and isolated portable `runtime\` (`cupti64_13.dll` + `nvperf_host.dll`) passed **373 / 373** full-mode checks.

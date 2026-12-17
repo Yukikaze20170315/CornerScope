@@ -91,6 +91,7 @@
 
 #include <nvml.h>
 #include <bcrypt.h>
+#include <filesystem>
 #pragma comment(lib,"bcrypt.lib")
 
 // 显示进程只收快照。低优先级采集进程通过匿名事件唤醒，不轮询共享内存。
@@ -201,6 +202,7 @@ struct Sampler {
     bool initialized=false, running=false;
     vector<uint8_t> availability, config, image;
     static constexpr size_t dims=PmCount;
+    static constexpr uint64_t IntervalNs=3000000ULL;
     void check(CUptiResult r) {
         if(r==CUPTI_SUCCESS)return;
         if(r==CUPTI_ERROR_INSUFFICIENT_PRIVILEGES)
@@ -243,30 +245,93 @@ struct Sampler {
             return *expected==0;
         }
     };
+    static HMODULE loadFromCuptiDir(const wstring& dir) {
+        std::error_code ec;
+        if(!std::filesystem::is_directory(dir,ec))return nullptr;
+        vector<wstring> dlls;
+        for(const auto& entry:std::filesystem::directory_iterator(dir,ec)) {
+            if(!entry.is_regular_file(ec))continue;
+            auto name=entry.path().filename().wstring();
+            if(name.size()>=12&&_wcsnicmp(name.c_str(),L"cupti64_",8)==0&&
+               _wcsicmp(name.c_str()+name.size()-4,L".dll")==0)
+                dlls.push_back(entry.path().wstring());
+        }
+        if(dlls.empty())return nullptr;
+        std::sort(dlls.begin(),dlls.end(),[](const wstring& a,const wstring& b){
+            auto fa=std::filesystem::path(a).filename().wstring();
+            auto fb=std::filesystem::path(b).filename().wstring();
+            bool a13=_wcsicmp(fa.c_str(),L"cupti64_13.dll")==0;
+            bool b13=_wcsicmp(fb.c_str(),L"cupti64_13.dll")==0;
+            if(a13!=b13)return a13;
+            return a>b;
+        });
+        SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32|LOAD_LIBRARY_SEARCH_USER_DIRS);
+        AddDllDirectory(dir.c_str());
+        for(const auto& dll:dlls) {
+            if(auto mod=LoadLibraryExW(dll.c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32))
+                return mod;
+        }
+        return nullptr;
+    }
     static HMODULE loadLibrary() {
         auto exe=exePath();auto folder=exe.substr(0,exe.find_last_of(L"\\/")+1)+L"runtime\\";
+        // 优先校验并加载应用随附的官方 CUPTI 13.5.76（兼容旧本地包 13.2.75）。
         LocalFile host(folder+L"nvperf_host.dll");
         if(host.handle!=INVALID_HANDLE_VALUE){
-            LocalFile cupti(folder+L"cupti64_2026.1.1.dll");
+            LocalFile cupti135(folder+L"cupti64_13.dll");
+            if(cupti135.handle!=INVALID_HANDLE_VALUE) {
+                if(!host.matches(30650480,"93386bd9180c838e84636f5588c4ac1567efa3d1922cf1de477b692edc17b498")||
+                   !cupti135.matches(3490416,"30bb0a83a716d2f6316c9e17900a09f1cff06f2dd44d0be739e6c3d482595e9e"))
+                    throw PmError{L"本地 NVIDIA 组件校验失败，请重新解压发行包"};
+                SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32|LOAD_LIBRARY_SEARCH_USER_DIRS);
+                AddDllDirectory(folder.c_str());
+                if(!LoadLibraryExW(host.path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32))
+                    throw PmError{L"无法加载 nvperf_host，请检查 VC++ x64 运行库"};
+                return LoadLibraryExW(cupti135.path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+            }
+            LocalFile cupti132(folder+L"cupti64_2026.1.1.dll");
             if(!host.matches(28580976,"549c362448c0438116579fdc538e9dae4104ac9f0dd4cef2ad166e2d72dabc21")||
-               !cupti.matches(2951792,"f712563ce77c27b9219f0cc82d18ab39a1abdd734a1669c10d69b3a94fc6630b"))
+               !cupti132.matches(2951792,"f712563ce77c27b9219f0cc82d18ab39a1abdd734a1669c10d69b3a94fc6630b"))
                 throw PmError{L"本地 NVIDIA 组件校验失败，请重新解压发行包"};
             SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32|LOAD_LIBRARY_SEARCH_USER_DIRS);
             AddDllDirectory(folder.c_str());
             if(!LoadLibraryExW(host.path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32))
                 throw PmError{L"无法加载 nvperf_host，请检查 VC++ x64 运行库"};
-            return LoadLibraryExW(cupti.path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+            return LoadLibraryExW(cupti132.path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
         }
-        wchar_t buf[2048]{};
-        DWORD len=GetEnvironmentVariableW(L"CUDA_PATH_V13_2",buf,_countof(buf));
-        wstring path=(len&&len<_countof(buf))?buf:LR"(C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.2)";
-        path+=LR"(\extras\CUPTI\lib64)";
-        SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32|LOAD_LIBRARY_SEARCH_USER_DIRS);
-        AddDllDirectory(path.c_str());
-        return LoadLibraryExW((path+L"\\cupti64_2026.1.1.dll").c_str(),nullptr,
-                           LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
+        // 优先使用最新安装的 CUDA 13.x Toolkit 中的 CUPTI（同时兼容 lib\x64 与 lib64 布局）。
+        std::error_code ec;
+        vector<std::pair<int,wstring>> versioned;
+        const wstring cudaRoot=LR"(C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA)";
+        if(std::filesystem::is_directory(cudaRoot,ec)) {
+            for(const auto& entry:std::filesystem::directory_iterator(cudaRoot,ec)) {
+                if(!entry.is_directory(ec))continue;
+                auto name=entry.path().filename().wstring();
+                if(name.size()>=4&&_wcsnicmp(name.c_str(),L"v13.",4)==0) {
+                    int minor=_wtoi(name.c_str()+4);
+                    versioned.push_back({minor,entry.path().wstring()});
+                }
+            }
+            std::sort(versioned.begin(),versioned.end(),[](const auto& a,const auto& b){return a.first>b.first;});
+        }
+        vector<wstring> roots;
+        for(auto& item:versioned)roots.push_back(std::move(item.second));
+        for(const wchar_t* env:{L"CUDA_PATH",L"CUDA_PATH_V13_5",L"CUDA_PATH_V13_2"}) {
+            wchar_t buf[2048]{};
+            DWORD len=GetEnvironmentVariableW(env,buf,_countof(buf));
+            if(len&&len<_countof(buf))roots.push_back(buf);
+        }
+        roots.push_back(LR"(C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.5)");
+        roots.push_back(LR"(C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.2)");
+        for(const auto& root:roots) {
+            if(auto mod=loadFromCuptiDir(root+LR"(\extras\CUPTI\lib\x64)"))return mod;
+            if(auto mod=loadFromCuptiDir(root+LR"(\extras\CUPTI\lib64)"))return mod;
+        }
+        return nullptr;
     }
-    void open() {
+    // 持久启用并一次性配置 HWPM 硬件缓冲区。
+    // 禁止在采样循环内反复调用 SetConfig / Disable，避免在满载 3D 渲染下触发全卡管线冻结或驱动 TDR 重置。
+    void open(bool large) {
         // 加载引用和 DLL 搜索目录属于隔离进程，驱动暂时忙时重试不会叠加引用。
         static auto drv=LoadLibraryExW(L"nvcuda.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
         if(!drv||getFunc<decltype(&cuInit)>(drv,"cuInit")(0)!=CUDA_SUCCESS)throw PmError{L"未连接 CUDA 驱动"};
@@ -308,42 +373,54 @@ struct Sampler {
         passes.configImageSize=config.size(); passes.pConfigImage=config.data();
         CALL(cuptiProfilerHostGetNumOfPasses,passes);
         if(passes.numOfPasses!=1)throw PmError{L"设备无法同时采集这八项"};
-    }
-    // 仅 Stop 仍会让这台机器的 GPU 保持较高功耗。每次短采样后必须 Disable。
-    void enable(bool large) {
+
         PARAM(CUpti_PmSampling_Enable,en);
         CALL(cuptiPmSamplingEnable,en); pm=en.pPmSamplingObject;
         PARAM(CUpti_PmSampling_SetConfig,p);
         p.pPmSamplingObject=pm; p.pConfig=config.data(); p.configSize=config.size();
         p.triggerMode=CUPTI_PM_SAMPLING_TRIGGER_MODE_GPU_TIME_INTERVAL;
-        p.samplingInterval=3000000; p.hardwareBufferSize=(large?8:4)*1024*1024;
+        p.samplingInterval=IntervalNs; p.hardwareBufferSize=(large?16:4)*1024*1024;
         p.hwBufferAppendMode=CUPTI_PM_SAMPLING_HARDWARE_BUFFER_APPEND_MODE_KEEP_OLDEST;
         CALL(cuptiPmSamplingSetConfig,p);
-        // 每个新采样对象均需建立计数器数据布局，仅复用存储空间。
         PARAM(CUpti_PmSampling_GetCounterDataSize,ds);
-        ds.pPmSamplingObject=pm; ds.pMetricNames=metrics; ds.numMetrics=dims; ds.maxSamples=large?32:16;
+        ds.pPmSamplingObject=pm; ds.pMetricNames=metrics; ds.numMetrics=dims; ds.maxSamples=large?64:32;
         CALL(cuptiPmSamplingGetCounterDataSize,ds);
         image.resize(ds.counterDataSize);
         clearImage();
-        PARAM(CUpti_PmSampling_Start,start); start.pPmSamplingObject=pm;
-        CALL(cuptiPmSamplingStart,start); running=true;
+    }
+    void start() {
+        PARAM(CUpti_PmSampling_Start,st); st.pPmSamplingObject=pm;
+        CALL(cuptiPmSamplingStart,st); running=true;
+    }
+    void stopOnly() {
+        if(!running||!pm)return;
+        PARAM(CUpti_PmSampling_Stop,end); end.pPmSamplingObject=pm;
+        CALL(cuptiPmSamplingStop,end); running=false;
     }
     int read(array<double,PmCount>& sums) {
-        PARAM(CUpti_PmSampling_Stop,end);end.pPmSamplingObject=pm;
-        CALL(cuptiPmSamplingStop,end);running=false;
+        stopOnly();
+        clearImage();
         PARAM(CUpti_PmSampling_DecodeData,decode);
         decode.pPmSamplingObject=pm; decode.pCounterDataImage=image.data(); decode.counterDataImageSize=image.size();
         CALL(cuptiPmSamplingDecodeData,decode);
-        PARAM(CUpti_PmSampling_Disable,release);release.pPmSamplingObject=pm;
-        CALL(cuptiPmSamplingDisable,release);pm=nullptr;
         if(decode.overflow||decode.decodeStopReason==CUPTI_PM_SAMPLING_DECODE_STOP_REASON_COUNTER_DATA_FULL)
             throw PmError{L"计数器缓存不足",true};
         PARAM(CUpti_PmSampling_GetCounterDataInfo,info);
         info.pCounterDataImage=image.data(); info.counterDataImageSize=image.size();
         CALL(cuptiPmSamplingGetCounterDataInfo,info);
         FN(cuptiProfilerHostEvaluateToGpuValues);
+        FN(cuptiPmSamplingCounterDataGetSampleInfo);
+        constexpr uint64_t loNs=IntervalNs/2, hiNs=IntervalNs+IntervalNs/2;
         int valid=0;
         for(size_t i=0;i<info.numCompletedSamples;i++) {
+            PARAM(CUpti_PmSampling_CounterData_GetSampleInfo,si);
+            si.pPmSamplingObject=pm; si.pCounterDataImage=image.data();
+            si.counterDataImageSize=image.size(); si.sampleIndex=i;
+            if(cuptiPmSamplingCounterDataGetSampleInfo(&si)!=CUPTI_SUCCESS||
+               si.endTimestamp<=si.startTimestamp)continue;
+            const uint64_t dur=si.endTimestamp-si.startTimestamp;
+            // 持久会话下，每次重新 Start 后的首条样本会跨越上次 Stop 至今的空闲间隔，必须按时长过滤。
+            if(dur<loNs||dur>hiNs)continue;
             double v[PmCount]{};
             PARAM(CUpti_Profiler_Host_EvaluateToGpuValues,ev);
             ev.pHostObject=host; ev.pCounterDataImage=image.data(); ev.counterDataImageSize=image.size();
@@ -401,7 +478,7 @@ int PmWorker::run(HANDLE h) {
             const bool need=level>=SensorMode::Full;
             if(need&&!sampler&&now>=retry) {
                 try {
-                    auto fresh=std::make_unique<Sampler>();fresh->open();sampler=std::move(fresh);reason.clear();
+                    auto fresh=std::make_unique<Sampler>();fresh->open(large);sampler=std::move(fresh);reason.clear();
                 } catch(const PmError& e) {reason=e.msg;retry=GetTickCount64()+60000;}
             }
             // 在下一次系统刷新前完成采样。半秒档缩小相位扰动，确保相邻 GPM 快照间隔足够长。
@@ -416,11 +493,21 @@ int PmWorker::run(HANDLE h) {
                 nextDetail=i+max(1,period/intervalMs);
                 try {
                     PmReadings sum{};
-                    sampler->enable(large);
+                    sampler->start();
                     auto start=GetTickCount64();
                     LARGE_INTEGER due{};due.QuadPart=level==SensorMode::Burst?-520000:-130000;
-                    if(timer&&SetWaitableTimer(timer,&due,0,nullptr,nullptr,FALSE))WaitForSingleObject(timer,150);
-                    else Sleep(level==SensorMode::Burst?52:13);
+                    if(timer&&SetWaitableTimer(timer,&due,0,nullptr,nullptr,FALSE)) {
+                        HANDLE waits[]={wake,timer};
+                        for(;;) {
+                            auto wr=WaitForMultipleObjects(2,waits,FALSE,150);
+                            if(wr==WAIT_OBJECT_0) {
+                                if(!c->active){sampler->stopOnly();break;}
+                                continue;
+                            }
+                            break;
+                        }
+                    } else Sleep(level==SensorMode::Burst?52:13);
+                    if(!c->active){sampler->stopOnly();break;}
                     auto end=GetTickCount64();
                     int n=sampler->read(sum);
                     if(n&&end-start<140) {
@@ -462,7 +549,15 @@ void PmWorker::stop() {
         if(wake)SetEvent(wake);
         UnmapViewOfFile(view);view=nullptr;
     }
-    if(process){WaitForSingleObject(process,800);CloseHandle(process);process=nullptr;}
+    if(process){
+        // 等待子进程完成 Stop + Disable + DeInit，防止旧采集进程尚未释放驱动即被丢弃或与新进程冲突。
+        if(WaitForSingleObject(process,5000)!=WAIT_OBJECT_0){
+            TerminateProcess(process,1);
+            WaitForSingleObject(process,1500);
+        }
+        CloseHandle(process);process=nullptr;
+    }
+    if(job){CloseHandle(job);job=nullptr;}
     if(mapping){CloseHandle(mapping);mapping=nullptr;}
     if(wake){CloseHandle(wake);wake=nullptr;}
 }
@@ -490,7 +585,19 @@ void PmWorker::poll(GpuData& gpu,SensorMode requested,int intervalMs) {
                 HANDLE handles[]={mapping,wake};
                 if(UpdateProcThreadAttribute(si.lpAttributeList,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
                      handles,sizeof(handles),nullptr,nullptr)&&CreateProcessW(path.c_str(),cmd.data(),nullptr,nullptr,TRUE,
-                     CREATE_NO_WINDOW|EXTENDED_STARTUPINFO_PRESENT|BELOW_NORMAL_PRIORITY_CLASS,nullptr,nullptr,&si.StartupInfo,&pi)){
+                     CREATE_NO_WINDOW|CREATE_SUSPENDED|EXTENDED_STARTUPINFO_PRESENT|BELOW_NORMAL_PRIORITY_CLASS,
+                     nullptr,nullptr,&si.StartupInfo,&pi)){
+                    // 绑定 Job Object，主进程异常终止时由内核自动回收采集子进程，杜绝孤儿进程占住硬件计数器。
+                    job=CreateJobObjectW(nullptr,nullptr);
+                    if(job){
+                        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit{};
+                        limit.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+                        if(!SetInformationJobObject(job,JobObjectExtendedLimitInformation,&limit,sizeof(limit))||
+                           !AssignProcessToJobObject(job,pi.hProcess)){
+                            CloseHandle(job);job=nullptr;
+                        }
+                    }
+                    ResumeThread(pi.hThread);
                     process=pi.hProcess;CloseHandle(pi.hThread);gpu.workerStarted=true;
                 }
                 DeleteProcThreadAttributeList(si.lpAttributeList);

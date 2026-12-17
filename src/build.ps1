@@ -19,9 +19,15 @@ if(-not $vs){throw 'Install VS Build Tools with MSVC x64.'}
 $vc=(Get-ChildItem -LiteralPath (Join-Path $vs 'VC\Tools\MSVC') -Directory | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1).FullName
 $sdk=(Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots' -Name KitsRoot10).KitsRoot10
 $v=(Get-ChildItem -LiteralPath (Join-Path $sdk 'Include') -Directory | Where-Object { $_.Name -match '^10\.' } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1).Name
-$cuda=$env:CUDA_PATH_V13_2
-if(-not $cuda){$cuda='C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.2'}
-if(-not(Test-Path -LiteralPath "$cuda\extras\CUPTI\include\cupti_pmsampling.h")){throw 'CUDA 13.2 Toolkit and CUPTI headers are required.'}
+$cudaCandidates = @(
+    $env:CUDA_PATH,
+    $env:CUDA_PATH_V13_5,
+    'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.5',
+    $env:CUDA_PATH_V13_2,
+    'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v13.2'
+) | Where-Object { $_ }
+$cuda = $cudaCandidates | Where-Object { Test-Path -LiteralPath "$_\extras\CUPTI\include\cupti_pmsampling.h" } | Select-Object -First 1
+if(-not $cuda){throw 'CUDA 13.x Toolkit and CUPTI headers are required.'}
 $cl=Join-Path $vc 'bin\Hostx64\x64\cl.exe'
 $rc=Join-Path $sdk "bin\$v\x64\rc.exe"
 $null=[System.IO.Directory]::CreateDirectory($out)

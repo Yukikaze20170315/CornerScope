@@ -4,7 +4,7 @@ CornerScope’s original code, documentation and panel layouts are distributed u
 
 ## NVIDIA
 
-The Windows release includes the unmodified Windows x64 CUPTI library, cupti64_2026.1.1.dll, solely for use by CornerScope under the [CUDA Toolkit 13.2.1 license, sections 1.1, 1.2 and 2.6](https://docs.nvidia.com/cuda/archive/13.2.1/eula/index.html). The license text accompanies the DLL in runtime/NVIDIA-CUDA-LICENSE.txt. Do not extract or redistribute NVIDIA components as a standalone product or relicense them under AAL. If redistributing your own build, obtain the SDK directly from NVIDIA and follow all relevant distribution conditions.
+The Windows release includes the unmodified Windows x64 CUPTI library, cupti64_13.dll (CUPTI 13.5.76), solely for use by CornerScope under the [CUDA Toolkit 13.5.1 license, sections 1.1, 1.2 and 2.6](https://docs.nvidia.com/cuda/eula/index.html). The license text accompanies the DLL in runtime/NVIDIA-CUDA-LICENSE.txt. Do not extract or redistribute NVIDIA components as a standalone product or relicense them under AAL. If redistributing your own build, obtain the SDK directly from NVIDIA and follow all relevant distribution conditions.
 
 The optional helper retrieves NVIDIA’s official CUPTI archive to install nvperf_host.dll on the user's computer. It does not supply any proprietary header, driver or host-library code in the source repository. NVIDIA provides the graphics driver and NVML separately. The header notices below apply to NVIDIA material only.
 
