@@ -6,7 +6,7 @@ This monitor was made with **6.3 Astra Persistent** for the maintainer’s perso
 
 ## First launch
 
-Download [the prebuilt Windows x64 ZIP](https://github.com/Yukikaze20170315/CornerScope/releases/download/v4.0.0/CornerScope-4.0.0-win-x64.zip), extract it into a writable folder and run `CornerScope.exe`. Keep the files together. The startup banner shows the author's portrait, bilingual name and role, and clickable project URL for five seconds. The portrait is embedded in the executable and works offline. Sensor histories start empty and fill from right to left.
+Download [the prebuilt Windows x64 ZIP](https://github.com/Yukikaze20170315/CornerScope/releases/download/v4.1.0.1/CornerScope-4.1.0.1-win-x64.zip), extract it into a writable folder and run `CornerScope.exe`. Keep the files together. The startup banner shows the author's portrait, bilingual name and role, and clickable project URL for five seconds. The portrait is embedded in the executable and works offline. Sensor histories start empty and fill from right to left.
 
 The app itself is in Simplified Chinese. Use the English or Chinese links at the top of the documentation to switch languages. The Windows build and source ZIP serve different purposes. GitHub’s automatic source archives contain no executable.
 
@@ -43,7 +43,7 @@ Preferences are saved on normal exit in `%LOCALAPPDATA%\CornerScope\view.ini`. H
 
 ## Missing readings and data sources
 
-In 4.1, hover over a dash, empty chart, chart title or limited table cell to see the cause, provider and next step. A valid 0% means no activity was measured. Rates need two samples after startup or a pause. Right-click **数据来源** to see the active CPU sensor. The 4.0.0 download predates these tooltips.
+Hover over a dash, empty chart, chart title or limited table cell to see the cause, provider and next step. A valid 0% means no activity was measured. Rates need two samples after startup or a pause. Right-click **数据来源** to see the active CPU sensor.
 
 ### NVIDIA drivers and VRAM temperature
 
@@ -128,7 +128,7 @@ Pass `-BuildVerify` to build the isolated verifier (compiled without OS shutdown
 
 ## Verify a release
 
-Download the ZIP, `SHA256SUMS.txt` and `SHA256SUMS.txt.asc` from the [v4.0.0 release page](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v4.0.0). Public key: [SIGNING-KEY.asc](../SIGNING-KEY.asc).
+Download the ZIP, `SHA256SUMS.txt` and `SHA256SUMS.txt.asc` from the [v4.1.0.1 release page](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v4.1.0.1). Public key: [SIGNING-KEY.asc](../SIGNING-KEY.asc).
 
 ```text
 DBF1 2962 48D5 62AE 1EB0  E60F EE1D 2BD2 CD6E 1583
@@ -138,7 +138,7 @@ DBF1 2962 48D5 62AE 1EB0  E60F EE1D 2BD2 CD6E 1583
 gpg --show-keys --fingerprint SIGNING-KEY.asc
 gpg --import SIGNING-KEY.asc
 gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt
-Get-FileHash -Algorithm SHA256 CornerScope-4.0.0-win-x64.zip
+Get-FileHash -Algorithm SHA256 CornerScope-4.1.0.1-win-x64.zip
 gpg --verify LICENSE.asc
 ```
 

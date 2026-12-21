@@ -6,7 +6,7 @@
 
 ## 首次使用
 
-下载 [Windows x64 成品](https://github.com/Yukikaze20170315/CornerScope/releases/download/v4.0.0/CornerScope-4.0.0-win-x64.zip)，完整解压到有写入权限的目录，运行 `CornerScope.exe`。启动时显示头像、双语作者名与身份以及可点击项目网址，约 5 秒后自动消失。头像已嵌入程序，离线也能显示。曲线从右向左积累，部分速率在第二个样本出现。
+下载 [Windows x64 成品](https://github.com/Yukikaze20170315/CornerScope/releases/download/v4.1.0.1/CornerScope-4.1.0.1-win-x64.zip)，完整解压到有写入权限的目录，运行 `CornerScope.exe`。启动时显示头像、双语作者名与身份以及可点击项目网址，约 5 秒后自动消失。头像已嵌入程序，离线也能显示。曲线从右向左积累，部分速率在第二个样本出现。
 
 程序界面为简体中文。GitHub 自动生成的源码归档不包含可执行程序。
 
@@ -43,8 +43,6 @@
 - **操作防误伤机制：** 禁止结束系统关键/受保护进程、本程序自身及子进程；自动刷新不会把后来新启动的同组进程偷偷纳入已有选择（需重新单击组名才更新全组成员）；右键按住到松开期间若目标进程退出或启动项内容变更，自动取消本次菜单动作。
 
 ## 缺少读数时
-
-以下悬停提示适用于 4.1。已发布的 4.0.0 尚未包含此功能。
 
 将鼠标移到横线、空图表、图名或受限的表格单元格上，查看原因、来源和操作。正常的 0% 表示本次采样没有活动。启动或恢复后的第一帧可能只有一个样本，速率需要前后两次读数。右键「数据来源」可查看当前 CPU 温度来源。
 
@@ -129,7 +127,7 @@
 
 ## 验证发行包
 
-从 [v4.0.0 发行页](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v4.0.0) 下载 ZIP、`SHA256SUMS.txt` 与 `SHA256SUMS.txt.asc`。项目公钥见 [SIGNING-KEY.asc](../SIGNING-KEY.asc)。
+从 [v4.1.0.1 发行页](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v4.1.0.1) 下载 ZIP、`SHA256SUMS.txt` 与 `SHA256SUMS.txt.asc`。项目公钥见 [SIGNING-KEY.asc](../SIGNING-KEY.asc)。
 
 ```text
 DBF1 2962 48D5 62AE 1EB0  E60F EE1D 2BD2 CD6E 1583
@@ -139,7 +137,7 @@ DBF1 2962 48D5 62AE 1EB0  E60F EE1D 2BD2 CD6E 1583
 gpg --show-keys --fingerprint SIGNING-KEY.asc
 gpg --import SIGNING-KEY.asc
 gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt
-Get-FileHash -Algorithm SHA256 CornerScope-4.0.0-win-x64.zip
+Get-FileHash -Algorithm SHA256 CornerScope-4.1.0.1-win-x64.zip
 gpg --verify LICENSE.asc
 ```
 

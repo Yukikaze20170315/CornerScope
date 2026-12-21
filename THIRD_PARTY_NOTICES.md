@@ -1,6 +1,6 @@
 # Third-party notices
 
-CornerScope’s original code, documentation and panel layouts are distributed under the Attribution Assurance License (SPDX AAL). See LICENSE, LICENSE.asc and SIGNING-KEY.asc. Third-party libraries and SDK files retain their own terms. The project license grants no rights to NVIDIA, FinalWire, Micro-Star International (MSI) or ASUS software.
+CornerScope’s original code, documentation and panel layouts are distributed under the Attribution Assurance License (SPDX AAL). See LICENSE, LICENSE.asc and SIGNING-KEY.asc. Third-party libraries and SDK files retain their own terms. The project license grants no rights to NVIDIA, FinalWire or ASUS software.
 
 ## NVIDIA
 
