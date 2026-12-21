@@ -78,6 +78,8 @@ void Canvas::box(Rect r,Color c,float radius,float alpha){
     if(radius>0)target->FillRoundedRectangle(D2D1::RoundedRect(rect(r),radius,radius),brush(c,alpha));
     else target->FillRectangle(rect(r),brush(c,alpha));
 }
+void Canvas::setClip(Rect){}
+void Canvas::clearClip(){}
 void Canvas::border(Rect r,Color c,float radius,float thick) {
     target->DrawRoundedRectangle(D2D1::RoundedRect(rect(r),radius,radius),brush(c),thick);
 }
@@ -103,19 +105,19 @@ IDWriteTextFormat* Canvas::font(int size,Face f) {
     }
     return style.Get();
 }
-void Canvas::text(const wstring& s,Rect r,int size,Color c,Face f,Align align,int smallest) {
-    if(s.empty()||r.w<2||r.h<2)return;
-    ComPtr<IDWriteTextLayout> layout;
-    DWRITE_TEXT_METRICS m{};
-    do {
-        layout.Reset();
-        if(FAILED(fonts->CreateTextLayout(s.data(),UINT32(s.size()),font(size,f),r.w,r.h,&layout)))return;
-        layout->GetMetrics(&m);
-        if(m.width<r.w+0.5f||size<=smallest||!smallest)break;
-        --size;
-    } while(true);
-    if(m.width>r.w+.8f) {
-        clipped.push_back(s);
+void Canvas::text(const wstring& s,Rect r,int size,Color c,Face f,Align align,int smallest,bool allowEllipsis) {
+    if(!s.empty()&&r.w>=2&&r.h>=2) {
+        ComPtr<IDWriteTextLayout> layout;
+        DWRITE_TEXT_METRICS m{};
+        do {
+            layout.Reset();
+            if(FAILED(fonts->CreateTextLayout(s.data(),UINT32(s.size()),font(size,f),r.w,r.h,&layout)))return;
+            layout->GetMetrics(&m);
+            if(m.width<r.w+0.5f||size<=smallest||!smallest)break;
+            --size;
+        } while(true);
+        if(m.width>r.w+.8f&&!allowEllipsis) {
+            clipped.push_back(s);
         DWRITE_TRIMMING opt{DWRITE_TRIMMING_GRANULARITY_CHARACTER,0,0};
         ComPtr<IDWriteInlineObject> ellipsis;fonts->CreateEllipsisTrimmingSign(font(size,f),&ellipsis);
         layout->SetTrimming(&opt,ellipsis.Get());
@@ -123,7 +125,9 @@ void Canvas::text(const wstring& s,Rect r,int size,Color c,Face f,Align align,in
     layout->SetTextAlignment(align==Right?DWRITE_TEXT_ALIGNMENT_TRAILING:
                              align==Center?DWRITE_TEXT_ALIGNMENT_CENTER:DWRITE_TEXT_ALIGNMENT_LEADING);
     target->DrawTextLayout({r.x,r.y},layout.Get(),brush(c),D2D1_DRAW_TEXT_OPTIONS_CLIP);
+    }
 }
+void Canvas::drawRgba16(float,float,const uint32_t*,float){}
 void Canvas::curve(const vector<D2D1_POINT_2F>& pts,Rect r,Color c,float width,bool shade) {
     if(pts.empty())return;
     if(pts.size()==1){dot(pts.front().x,pts.front().y,1.8f,c);return;}

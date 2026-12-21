@@ -2,6 +2,7 @@
 param(
     [string]$OutputDirectory,
     [ValidateRange(0,900)][int]$TestSeconds = 0,
+    [switch]$BuildVerify,
     [ValidateSet('Windows','Gpm','Full','Paced')][string]$TestMode='Full'
 )
 $ErrorActionPreference='Stop'
@@ -88,7 +89,7 @@ try {
     $env:PATH="$vc\bin\Hostx64\x64;$sdk\bin\$v\x64;$originalPath"
     $opt=@('/nologo','/std:c++17','/EHsc','/utf-8','/O2','/W3','/MT','/guard:cf','/Zc:__cplusplus')
     $common=@('user32.lib','kernel32.lib','advapi32.lib','gdi32.lib','d2d1.lib','dwrite.lib','windowscodecs.lib','ole32.lib')
-    $libs=$common+@('ntdll.lib','cfgmgr32.lib','powrprof.lib','iphlpapi.lib','psapi.lib','shell32.lib','dwmapi.lib','wtsapi32.lib','uuid.lib','bcrypt.lib')
+    $libs=$common+@('ntdll.lib','cfgmgr32.lib','powrprof.lib','iphlpapi.lib','psapi.lib','shell32.lib','dwmapi.lib','wtsapi32.lib','uuid.lib','bcrypt.lib','winmm.lib','taskschd.lib','oleaut32.lib','version.lib','shlwapi.lib','xmllite.lib')
     Invoke-ScopeTool $cl ($opt+@('/DSCOPE_BUILDER',"$src\draw.cpp","$src\template.cpp",'/Fe:Builder.exe')+$common)
     Invoke-ScopeTool "$work\Builder.exe" @("$work\assets")
     Add-Type -AssemblyName System.IO.Compression
@@ -106,11 +107,21 @@ try {
     [IO.File]::Copy((Join-Path $src '..\assets\author.jpg'),(Join-Path $work 'author.jpg'),$false)
     Invoke-ScopeTool $rc @('/nologo','/fo','app.res',"$src\app.rc")
     $link=@('/link','/subsystem:windows','/DYNAMICBASE','/NXCOMPAT','/guard:cf','/OPT:REF','/OPT:ICF')
-    $objects=@('draw.obj','live.obj','sensors.obj','counters.obj','pages.obj','app.res')
-    Invoke-ScopeTool $cl ($opt+@('/c',"$src\draw.cpp","$src\live.cpp","$src\sensors.cpp","$src\counters.cpp","$src\pages.cpp"))
+    $objects=@('draw.obj','live.obj','sensors.obj','counters.obj','pages.obj','procmgr.obj','startupmgr.obj','app.res')
+    Invoke-ScopeTool $cl ($opt+@('/c',"$src\draw.cpp","$src\live.cpp","$src\sensors.cpp","$src\counters.cpp","$src\pages.cpp","$src\procmgr.cpp","$src\startupmgr.cpp"))
     Invoke-ScopeTool $cl ($opt+@("$src\main.cpp")+$objects+$libs+$link+@("/out:$out\CornerScope.exe"))
+    if($BuildVerify -or $TestSeconds -gt 0) {
+        # Verify must never link the production GPU power writer, even on a failing test path.
+        $verifyObjects=@($objects | Where-Object { $_ -notin 'sensors.obj','procmgr.obj' }) + @('sensors_verify.obj','procmgr_verify.obj')
+        Invoke-ScopeTool $cl ($opt+@('/c','/DSCOPE_VERIFY','/Fo:procmgr_verify.obj',"$src\procmgr.cpp"))
+        Invoke-ScopeTool $cl ($opt+@('/c','/DSCOPE_VERIFY','/Fo:sensors_verify.obj',"$src\sensors.cpp"))
+        Invoke-ScopeTool $cl ($opt+@('/DSCOPE_VERIFY','/Fo:main_verify.obj',"$src\main.cpp")+$verifyObjects+$libs+$link+@('/out:Verify.exe'))
+        $pe=[Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$work\Verify.exe"))
+        if($pe.Contains('nvmlDeviceSetPowerManagementLimit') -or $pe.Contains('ExitWindowsEx')) {
+            throw 'Unsafe Verify binary. Hardware power control and OS shutdown must be absent.'
+        }
+    }
     if($TestSeconds -gt 0) {
-        Invoke-ScopeTool $cl ($opt+@('/DSCOPE_VERIFY',"$src\main.cpp")+$objects+$libs+$link+@('/out:Verify.exe'))
         $level=@{Windows=0;Gpm=1;Full=2;Paced=3}[$TestMode]
         $test=Start-Process -FilePath "$work\Verify.exe" -ArgumentList @(('"'+$out+'\validation"'),"$TestSeconds","$level") -WindowStyle Hidden -PassThru -Wait
         if($test.ExitCode -ne 0){throw "Verification failed. Inspect $out\validation\check.txt"}

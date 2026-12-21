@@ -5,41 +5,49 @@
 
 # CornerScope
 
-A Windows desktop monitor that shows **per-thread CPU activity and NVIDIA GPU metrics on one timeline**. The reference PC fits 32 logical processor charts and 25 GPU metrics in a 1328 × 735 window.
+A native Windows x64 desktop performance monitor and lightweight task manager that puts **per-thread CPU activity, multi-GPU / NPU engines, per-pin 12V-2x6 current, live processes and startup apps** in one low-overhead window.
 
-[**Download the Windows x64 build (v2.2.0)**](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.2.0/CornerScope-2.2.0-win-x64.zip) · [Source ZIP](https://github.com/Yukikaze20170315/CornerScope/releases/download/v2.2.0/CornerScope-2.2.0-source.zip) · [Release notes and checksums](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v2.2.0)
+[**Download the Windows x64 build (v4.0.0)**](https://github.com/Yukikaze20170315/CornerScope/releases/download/v4.0.0/CornerScope-4.0.0-win-x64.zip) · [Source ZIP](https://github.com/Yukikaze20170315/CornerScope/releases/download/v4.0.0/CornerScope-4.0.0-source.zip) · [Release notes and checksums](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v4.0.0)
 
-Version 2.2.0 replaces per-refresh CUPTI enable/disable cycling with a persistent sampling session to eliminate GPU pipeline stalls and TDR resets under heavy 3D load, upgrades bundled CUPTI support to 13.5.76 (CUDA 13.5.1), hardens worker cleanup with a Windows Job Object, and includes the clickable credit link and window/banner fade transitions.
+Version 4.0.0 expands CornerScope from a single-GPU corner monitor into a full multi-GPU, light/dark, low-overhead performance and task utility: adding **Processes** (with a dedicated physical VRAM column and on-demand kernel ETW disk/network rates) and **Startup apps** tabs, **multi-GPU / iGPU / NPU** discovery with **vertical drag-to-expand**, **ROG Astral 16-pin native I2C per-pin monitoring and four-tier safety protection**, **estimated system power** via native Windows EMI, **MSI Afterburner** shared-memory CPU temperature fallback, **dark mode**, and optional **UAC-free elevated autostart / launch** via Windows Task Scheduler.
 
-![CornerScope overview showing CPU histories, GPU engines and pipeline activity, three disks, memory, and network traffic](assets/overview.png)
+![CornerScope v4.0 overview showing top navigation, total power pill, 32 CPU thread charts, ROG Astral 16-pin per-pin current bar, and 25 GPU metrics](assets/overview.png)
 
-What does 99% GPU usage mean? In this capture, the 3D engine is at **98.8%**, Tensor activity is **11.8%** and the three video encoders are idle. The charts cover the same 30 seconds. Click a chart to see its history in detail. The metrics describe different kinds of work and can overlap.
+## What you can see and manage
 
-## What you can see
+- **Overview & hardware pages (`总览` + sidebar).** Watch every logical processor alongside memory, multiple disks, network interfaces, and multiple GPUs / iGPUs / NPUs on a shared timeline (default 500 ms refresh, 30 s window). The top-right pill reports live **core system power** using native Windows EMI CPU package power plus discrete GPUs (or digital PSU telemetry when available).
+- **Multi-GPU / iGPU / NPU & vertical stretch.** Uses `DXCore` to enumerate discrete GPUs (NVIDIA, AMD, Intel), integrated graphics and Windows 11 MCDM NPUs, with isolated per-card NVML/GPM/CUPTI sessions for up to four NVIDIA GPUs. Keep any of the 6 preset widths or drag the bottom edge downward to stretch charts and automatically expand the 2nd, 3rd and 4th GPU/NPU blocks (double-click the bottom edge to reset).
+- **ROG Astral 16-pin native I2C monitoring & four-tier protection.** Reads per-pin 12V-2x6 currents and voltages directly via `NvAPI_I2CReadEx` (without GPU Tweak III or AIDA64), with four severity tiers (safe green, elevated amber, risk red with open-circuit/imbalance detection and 15-minute anti-spam cooldown, and critical crimson with audible alerts). Includes an opt-in (off by default) high-risk auto power-limit + 30 s countdown shutdown safeguard restricted strictly to verified native readings, plus a safe drill menu.
+- **Fast Processes page (`进程`).** Groups processes into Apps, Background processes and Windows processes when sorted by name, and supports sorting across 8 columns: **Name, CPU, Memory, Disk, Network, GPU, dedicated physical GPU VRAM (local usage only), and GPU Engine**. Supports click, Ctrl multi-select, Shift range select, drag marquee selection, selection freeze during interaction, group expand/collapse, safe End Task, single-selected Explorer Restart (with standalone recovery fallback), and Open File Location. When elevated, an on-demand conflict-free kernel ETW session measures physical disk and network rates and stops automatically as soon as you leave the Processes tab.
+- **Startup apps page (`启动`).** Lists HKCU/HKLM/WOW6432Node `Run` entries, user/common Startup folders and Microsoft Store UWP/MSIX `StartupTask` declarations (parsed via native `XmlLite`), reading and writing Windows `StartupApproved` and UWP `State` in sync with Task Manager.
+- **Dark mode & UAC-free elevation.** Switch between Light, Dark and Follow Windows theme (`DWM` dark frame aware). Optional right-click **启动与权限** menu configures silent elevated logon autostart and one-time-UAC elevated launching using Windows Task Scheduler 2.0 and a protected `C:\Program Files\CornerScope\` copy with atomic process handoff.
+- **Flexible thermal sources.** Reads CPU temperature from AIDA64 shared memory (`TCPU` / `TCPUDIO`) first and automatically falls back to a running **MSI Afterburner** shared-memory instance (`MAHMSharedMemory`) in the same session when AIDA64 is absent.
 
-- **CPU and system activity.** Check individual logical processors alongside CPU speed, memory use, disk activity, network traffic and temperatures. The sidebar stays visible as you switch pages.
-- **GPU engines and pipelines.** Inspect SM activity and occupancy, Tensor and RT activity, shaders and memory bandwidth. The RTX 5090 used here also reports three separate video encoders and two decoders.
-- **Continuous history.** A 500 ms refresh and 30-second history are the defaults. A covered window keeps collecting without repainting. A slower counter holds its latest valid reading to the chart edge. Gaps indicate missing data.
-- **Adjustable sampling.** Choose full, paced, light or system monitoring. The native C++ panel uses GDI and a bounded in-memory history. The optional NVIDIA sampler runs in a separate process. The app installs no service or startup entry and writes no continuous log.
-
-[See the GPU grid](assets/gpu-grid.png) · [Inspect the CPU page](assets/cpu.png) · [See what each metric means](docs/guide.md#reading-the-gpu-charts)
+[Dark mode & 16-pin critical drill](assets/dark-16pin.png) · [Dark CPU detail](assets/cpu.png) · [Multi-GPU / iGPU / NPU vertical layout](assets/multi-gpu.png) · [GPU grid](assets/gpu-grid.png) · [Metric guide](docs/guide.md#reading-the-gpu-charts)
 
 ## Getting started
 
-1. Download the **Windows x64** ZIP above, extract the entire folder and run `CornerScope.exe`. No build tools are needed. The app UI is in Simplified Chinese. The [English guide](docs/guide.md) maps the controls.
-2. Give rate counters two samples to warm up. Click the left column to switch pages. Right-click anywhere for refresh rate, history length and GPU modes. Press **Esc** for the overview.
-3. For the six extra NVIDIA counters, use an existing CUDA 13.5 (or 13.2) CUPTI installation or run **`Setup-NVIDIA.cmd`** once. It offers a verified 17.6 MB download of NVIDIA CUPTI 13.5.76. Restart the monitor afterwards. Hardware support, a compatible driver and permission to use performance counters are required. Keeping CUPTI active disables some GPU clock gating and adds roughly 40–80 W board power on the reference RTX 5090; switch to **轻量常开 (Light / GPM)** for zero extra hardware-sampling power with 19 GPU metrics.
-4. For temperatures and power, run a separately licensed [AIDA64](https://www.aida64.com/downloads) installation with [shared memory enabled](https://www.aida64.com/user-manual/hardware-monitoring/external-applications). Both supplied SensorPanel layouts are optional and use the reference PC’s device labels. Back up your current layout before importing one.
+1. Download the **Windows x64** ZIP above, extract the entire folder and run `CornerScope.exe`. No build tools are required. The UI is in Simplified Chinese; the [English guide](docs/guide.md) maps every tab and menu.
+2. Switch between **总览** (Overview), **进程** (Processes) and **启动** (Startup) from the top-left bar, or click any device in the left sidebar. Right-click anywhere for refresh rate, history length, GPU sampling mode, theme, 16-pin protection settings, and optional startup/elevation controls. Press **Esc** for the overview.
+3. For the six extra NVIDIA CUPTI counters (RT, FMA, shaders, DRAM activity), use an existing CUDA 13.5 (or 13.2) installation or run **`Setup-NVIDIA.cmd`** once to fetch and SHA-256-verify the official 17.6 MB NVIDIA CUPTI 13.5.76 archive (`nvperf_host.dll`). Keeping CUPTI active disables some GPU clock gating (~40–80 W higher board power on the reference RTX 5090); switch to **轻量常开 (Light / NVML GPM)** for 19 GPU metrics with zero extra hardware-sampling power.
+4. For optional temperatures beyond Windows EMI / NVML, run a separately licensed [AIDA64](https://www.aida64.com/downloads) (with shared memory enabled) or MSI Afterburner (for CPU temperature fallback). Both included AIDA64 SensorPanel `.spzip` layouts are optional.
 
 ## Performance on the reference PC
 
-In steady-state 3D game tests on the reference Ryzen 9 9950X3D and RTX 5090, **v2.2.0** in full 500 ms mode averaged **0.032%–0.050% of total CPU capacity** (UI + worker combined, down from 0.135% in 2.1.x), with **0 GPU queue freezes > 15 ms** and **0 frame spikes > 12 ms** during a 30-second steady-state capture (211.9 FPS, max 8.08 ms) and zero process disk I/O. Keeping the persistent CUPTI session enabled adds ~44 W board power under load (507 W → 551 W), which drops immediately when switching to Light (NVML GPM) mode, minimizing or exiting. [Methods, limits and other modes](docs/measurements.md)
+On the reference Windows 11 x64 PC (Ryzen 9 9950X3D, 96 GB RAM, RTX 5090, driver 621.40, CUDA 13.5.1 / CUPTI 13.5.76) at 1328 × 735 and 500 ms refresh:
+
+- **Full 500 ms overview (61 s isolated run, UI + counter worker combined):** **0.043%** average total CPU capacity, 122 / 122 frames with 0 gaps, 2.64 ms P95 repaint, 0 B process write I/O.
+- **Everyday tab switching (107 s, 36 switches across Overview / Processes / Startup):** **0.124%** average total CPU, 5.43 ms P95 repaint, ETW cleanly stopped on every exit from the Processes tab.
+- **Live desktop-corner run (60 s, full 500 ms + active Processes ETW):** **0.335%** average total CPU (peak 5 s window 0.546%), 0.000% attributed GPU engine usage.
+- **Regression suite:** passed all four sampling modes (**539** System / **540** Light / **541** Full / **541** Paced checks, 0 failures) and verified dual-GPU (RTX 5090 + RTX 5060 Ti) + Afterburner CPU temperature telemetry on a second multi-GPU machine.
+
+[Detailed measurements, limits and methods](docs/measurements.md)
 
 ## Compatibility
 
-Tested on **Windows 11 x64, Ryzen 9 9950X3D, 96 GB RAM, GeForce RTX 5090, NVIDIA driver 621.40, CUDA 13.5.1 (CUPTI 13.5.76) and AIDA64 Extreme 8.20.8100**. The CPU reader is limited to one Windows processor group and 64 logical processors. Chart click targets assume 32 logical processors. NVIDIA device selection, DIMM sensor IDs and template labels are machine-specific. AMD and Intel GPUs are unsupported. A dash indicates an unavailable reading.
+Tested on **Windows 11 x64** with a single-GPU machine (Ryzen 9 9950X3D, 96 GB RAM, ROG Astral RTX 5090, AIDA64 Extreme 8.20.8100) and a dual-GPU machine (Ryzen 9 9950X3D, 48 GB RAM, ROG Astral RTX 5090 + RTX 5060 Ti, MSI Afterburner, no AIDA64). The CPU reader covers one Windows processor group (up to 64 logical processors). Native 16-pin I2C telemetry is specific to compatible ASUS ROG Astral cards; other GPUs simply omit the 16-pin bar. Non-NVIDIA GPUs and NPUs display Windows DXCore / WDDM metrics without NVIDIA GPM/CUPTI charts. A dash (`—`) indicates an unavailable sensor.
 
-[Build the source and find the hardware assumptions](docs/guide.md#build-and-adapt) · [中文使用与编译指南](docs/guide.zh-CN.md)
+[Build from source & hardware adaptation guide](docs/guide.md#build-and-adapt) · [中文使用与编译指南](docs/guide.zh-CN.md)
 
 ## Attribution and license
 
@@ -47,4 +55,4 @@ Tested on **Windows 11 x64, Ryzen 9 9950X3D, 96 GB RAM, GeForce RTX 5090, NVIDIA
 
 **盗版の雪風酱（Yukikaze20170315）** · 项目维护者 / CornerScope project maintainer · [Project URL](https://github.com/Yukikaze20170315/CornerScope)
 
-Original material is under the [Attribution Assurance License](LICENSE) (SPDX `AAL`). Keep the [GPG-signed license](LICENSE.asc) and the visible attribution on launch when redistributing. See [signature verification](docs/guide.md#verify-a-release) and [third-party notices](THIRD_PARTY_NOTICES.md). NVIDIA components and AIDA64 retain their own licenses.
+Original material is under the [Attribution Assurance License](LICENSE) (SPDX `AAL`). Keep the [GPG-signed license](LICENSE.asc) and the visible attribution on launch when redistributing. See [signature verification](docs/guide.md#verify-a-release) and [third-party notices](THIRD_PARTY_NOTICES.md). NVIDIA components, AIDA64 and MSI Afterburner retain their own licenses.

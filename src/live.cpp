@@ -1,7 +1,8 @@
 #include "ui.h"
 #include <stdexcept>
 
-// 每次可见刷新绘制一张 DIB。像素和文字在同一线程串行完成，不创建 GPU 设备或并行栅格化线程。
+// 每次可见刷新绘制一张 DIB。横向按 1120 宽度等比缩放，纵向使用相同缩放因子 k，
+// 从而在向下拉伸窗口时字体、圆角与左侧卡片尺寸绝不变形，仅扩展逻辑画布高度 logH。
 namespace {
 inline int iround(float f){return int(f+.5f);}
 inline unsigned mix(Color dest,Color src,unsigned a) {
@@ -9,8 +10,6 @@ inline unsigned mix(Color dest,Color src,unsigned a) {
     return ((((dest&0xff00ff)*b+(src&0xff00ff)*a)>>8)&0xff00ff)|
            ((((dest&0x00ff00)*b+(src&0x00ff00)*a)>>8)&0x00ff00);
 }
-// Read the author image from this executable only. WIC and the JPEG decoder
-// are released as soon as the display-size pixels have been cached.
 bool loadPortrait(vector<Color>& pixels,UINT size){
     const auto module=GetModuleHandleW(nullptr);
     const auto res=FindResourceW(module,MAKEINTRESOURCEW(102),RT_RCDATA);
@@ -43,19 +42,30 @@ bool loadPortrait(vector<Color>& pixels,UINT size){
 Canvas::Canvas() {
     dc=CreateCompatibleDC(nullptr);
     if(!dc)throw std::runtime_error("CreateCompatibleDC");
-    SetBkMode(dc,TRANSPARENT);labels.reserve(140);
+    SetBkMode(dc,TRANSPARENT);labels.reserve(220);
 }
 Canvas::~Canvas(){
     freeBitmap();
     if(dc)DeleteDC(dc);
     for(auto f:styles)DeleteObject(f.second);
 }
+void Canvas::setDark(bool dark) {
+    if(darkMode!=dark) {
+        darkMode=dark;
+        cache.clear();
+    }
+}
 void Canvas::begin(int w,int h,bool nativeSize) {
     labels.clear();clipped.clear();labelOffset=0;
+    const float newScale=nativeSize?1.f:w/1120.f;
+    const bool scaleChanged=fabsf(newScale-sx)>1e-4f;
     if(!bitmap||width!=w||height!=h) {
         freeBitmap();
-        for(auto f:styles)DeleteObject(f.second);
-        styles.clear();cache.clear();width=w;height=h;
+        if(scaleChanged||!bitmap) {
+            for(auto f:styles)DeleteObject(f.second);
+            styles.clear();
+        }
+        cache.clear();width=w;height=h;
         BITMAPINFO bi{};bi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
         bi.bmiHeader.biWidth=w;bi.bmiHeader.biHeight=-h;bi.bmiHeader.biPlanes=1;
         bi.bmiHeader.biBitCount=32;bi.bmiHeader.biCompression=BI_RGB;
@@ -63,13 +73,27 @@ void Canvas::begin(int w,int h,bool nativeSize) {
         if(!bitmap)throw std::runtime_error("CreateDIBSection");
         original=SelectObject(dc,bitmap);
     }
-    sx=nativeSize?1:w/1120.f;
-    sy=nativeSize?1:h/620.f;
-    std::fill_n((Color*)bits,size_t(w)*h,Bg);
+    // 统一等比缩放因子：保证纵向拉伸时字号、圆角、卡片比例恒定不变！
+    sx=newScale;
+    sy=newScale;
+    logH=nativeSize?float(h):max(620.f,h/max(0.01f,newScale));
+    clipPx={0,0,w,h};
+    clippedActive=false;
+    std::fill_n((Color*)bits,size_t(w)*h,paletteFor(darkMode).bg);
 }
-bool Canvas::end(){flushText();return true;}
-// Store only the credit region while it is moving. Each animation frame
-// starts from the same two snapshots, so blending never accumulates errors.
+void Canvas::setClip(Rect r) {
+    flushText();
+    clipPx={max(0,iround(r.x*sx)),max(0,iround(r.y*sy)),
+            min(width,iround(r.right()*sx)),min(height,iround(r.bottom()*sy))};
+    clippedActive=true;
+}
+void Canvas::clearClip() {
+    flushText();
+    clipPx={0,0,width,height};
+    clippedActive=false;
+}
+bool Canvas::end(){clearClip();flushText();return true;}
+
 void Canvas::copyPatch(vector<Color>& target){
     const int w=patch.right-patch.left,h=patch.bottom-patch.top;
     target.resize(size_t(w)*h);
@@ -105,13 +129,14 @@ void Canvas::releasePatch(){
     patch={};
 }
 inline void Canvas::pixel(int x,int y,Color c,float alpha){
-    if(unsigned(x)>=unsigned(width)||unsigned(y)>=unsigned(height)||alpha<=0)return;
+    if(x<clipPx.left||x>=clipPx.right||y<clipPx.top||y>=clipPx.bottom||alpha<=0)return;
     Color& dst=((Color*)bits)[size_t(y)*width+x];
     if(alpha>=1)dst=c;else dst=mix(dst,c,iround(256.f*alpha));
 }
 inline void Canvas::stripe(int x0,int x1,int y,Color c,float alpha) {
-    x0=max(x0,0);x1=min(x1,width);
-    if(x1<=x0||unsigned(y)>=unsigned(height))return;
+    if(y<clipPx.top||y>=clipPx.bottom)return;
+    x0=max(x0,int(clipPx.left));x1=min(x1,int(clipPx.right));
+    if(x1<=x0)return;
     Color* p=(Color*)bits+size_t(y)*width;
     if(alpha>=.9999f)std::fill(p+x0,p+x1,c);
     else {auto a=unsigned(iround(256.f*alpha));for(int i=x0;i<x1;i++)p[i]=mix(p[i],c,a);}
@@ -119,8 +144,10 @@ inline void Canvas::stripe(int x0,int x1,int y,Color c,float alpha) {
 void Canvas::box(Rect r,Color c,float radius,float alpha) {
     if(r.w<=0||r.h<=0)return;
     int l=iround(r.x*sx),t=iround(r.y*sy),b=iround(r.bottom()*sy),rr=iround(r.right()*sx);
+    if(rr<=clipPx.left||l>=clipPx.right||b<=clipPx.top||t>=clipPx.bottom)return;
     float rad=min(radius*sx,.5f*min(b-t,rr-l));
-    for(int y=t;y<b;y++) {
+    int y0=max(t,int(clipPx.top)),y1=min(b,int(clipPx.bottom));
+    for(int y=y0;y<y1;y++) {
         float dy=rad-.5f-min(y-t,b-1-y);
         if(dy<=0){stripe(l,rr,y,c,alpha);continue;}
         float cut=rad-sqrtf(max(0.f,rad*rad-dy*dy));
@@ -134,7 +161,8 @@ void Canvas::border(Rect r,Color c,float radius,float thick){
     if(r.w<=0||r.h<=0)return;
     float l=r.x*sx,t=r.y*sy,rr=r.right()*sx,b=r.bottom()*sy;
     float rad=min(radius*sx,.5f*min(rr-l,b-t)),w=thick*sx;
-    int top=int(t-w),end=int(b+w)+1;
+    int top=max(int(t-w),int(clipPx.top)),end=min(int(b+w)+1,int(clipPx.bottom));
+    if(end<=top)return;
     for(int y=top;y<end;y++){
         float z=y+.5f;
         float dy=max(t+rad-z,z-b+rad);
@@ -217,14 +245,14 @@ void Canvas::curve(const vector<D2D1_POINT_2F>& pts,Rect r,Color c,float thick,b
     if(pts.empty())return;
     if(pts.size()==1){dot(pts[0].x,pts[0].y,1.7f,c);return;}
     if(shade&&r.h>0) {
-        int base=min(height,iround(r.bottom()*sy));
+        int base=min(int(clipPx.bottom),iround(r.bottom()*sy));
         float decay=.30f/(r.h*sy);
         for(size_t i=1;i<pts.size();i++) {
             auto& a=pts[i-1];auto& b=pts[i];
             if(b.x<=a.x)continue;
             float slope=(b.y-a.y)*sy/((b.x-a.x)*sx);
-            for(int x=max(0,iround(a.x*sx));x<min(width,iround(b.x*sx));x++) {
-                int y=max(0,iround(a.y*sy+(x+.5f-a.x*sx)*slope));
+            for(int x=max(int(clipPx.left),iround(a.x*sx));x<min(int(clipPx.right),iround(b.x*sx));x++) {
+                int y=max(int(clipPx.top),iround(a.y*sy+(x+.5f-a.x*sx)*slope));
                 float alpha=.035f+(base-y)*decay;
                 while(y<base){pixel(x,y,c,alpha);alpha-=decay;y++;}
             }
@@ -232,31 +260,36 @@ void Canvas::curve(const vector<D2D1_POINT_2F>& pts,Rect r,Color c,float thick,b
     }
     for(size_t i=1;i<pts.size();i++)line(pts[i-1].x,pts[i-1].y,pts[i].x,pts[i].y,c,thick);
 }
-// 实线下方使用纯色，网格从填充中透出。像素坐标固定到设备像素，缩放时仍保留单像素边框。
-// 负纵坐标为断点（无数据、休眠或设备重连）。不能把缺样补成空闲。
 void Canvas::area(Rect r,const vector<D2D1_POINT_2F>& pts,Color stroke,Color fill,int cols,int rows,bool hot){
-    const int l=std::clamp(iround(r.x*sx),0,width-1),t=std::clamp(iround(r.y*sy),0,height-1);
-    const int a=std::clamp(iround(r.right()*sx)-1,l,width-1),b=std::clamp(iround(r.bottom()*sy)-1,t,height-1);
-    int w=a-l-1,h=b-t-1;
+    const int l=iround(r.x*sx),t=iround(r.y*sy);
+    const int a=iround(r.right()*sx)-1,b=iround(r.bottom()*sy)-1;
+    if(a<clipPx.left||l>=clipPx.right||b<clipPx.top||t>=clipPx.bottom)return;
+    const int cl=std::clamp(l,0,width-1),ct=std::clamp(t,0,height-1);
+    const int ca=std::clamp(a,cl,width-1),cb=std::clamp(b,ct,height-1);
+    int w=ca-cl-1,h=cb-ct-1;
     if(w<2||h<2)return;
-    auto edge=hot?stroke:0x868D93u;
-    stripe(l,a+1,t,edge,1);stripe(l,a+1,b,edge,1);
+    const auto& pal=paletteFor(darkMode);
+    auto edge=hot?stroke:pal.chartEdge;
+    stripe(cl,ca+1,ct,edge,1);stripe(cl,ca+1,cb,edge,1);
     Color* surface=(Color*)bits;
-    Color grid=0xE8EBEEu,shade=mix(fill,stroke,32);
+    Color grid=pal.chartGrid,shade=mix(fill,stroke,pal.chartShadeAlpha);
     cols=std::clamp(cols,1,max(1,w/6));rows=std::clamp(rows,1,max(1,h/3));
-    for(int j=t+1;j<b;j++){
-        Color* row=surface+j*width+l;
-        row[0]=row[w+1]=edge;
-        std::fill_n(row+1,w,0xFFFFFFu);
+    const int yStart=max(ct+1,int(clipPx.top)), yEnd=min(cb,int(clipPx.bottom));
+    for(int j=yStart;j<yEnd;j++){
+        Color* row=surface+j*width;
+        if(cl>=clipPx.left&&cl<clipPx.right)row[cl]=edge;
+        if(ca>=clipPx.left&&ca<clipPx.right)row[ca]=edge;
+        int fx0=max(cl+1,int(clipPx.left)), fx1=min(ca,int(clipPx.right));
+        if(fx1>fx0)std::fill(row+fx0,row+fx1,pal.chartBg);
     }
-    for(int j=1;j<rows;j++)stripe(l+1,a,t+1+iround(float(h-1)*j/rows),grid,1);
+    for(int j=1;j<rows;j++)stripe(cl+1,ca,ct+1+iround(float(h-1)*j/rows),grid,1);
     for(int i=1;i<cols;i++){
-        int x=l+1+iround(float(w-1)*i/cols);
-        for(int y=t+1;y<b;y++)surface[y*width+x]=grid;
+        int x=cl+1+iround(float(w-1)*i/cols);
+        if(x<clipPx.left||x>=clipPx.right)continue;
+        for(int y=yStart;y<yEnd;y++)surface[y*width+x]=grid;
     }
-    // 将图内坐标映射到边框内的闭区间。0 和 100 都能看见，边框不会被曲线盖掉。
-    auto mapx=[&](float x){return l+1+iround((w-1)*std::clamp((x-r.x)/r.w,0.f,1.f));};
-    auto mapy=[&](float y){return t+1+(h-1)*std::clamp((y-r.y)/r.h,0.f,1.f);};
+    auto mapx=[&](float x){return cl+1+iround((w-1)*std::clamp((x-r.x)/r.w,0.f,1.f));};
+    auto mapy=[&](float y){return ct+1+(h-1)*std::clamp((y-r.y)/r.h,0.f,1.f);};
     int prevX=-1;float prevY=0;
     for(auto p:pts) {
         if(p.y<0){prevX=-1;continue;}
@@ -265,9 +298,12 @@ void Canvas::area(Rect r,const vector<D2D1_POINT_2F>& pts,Color stroke,Color fil
             const int dx=x-prevX;
             const float dy=y-prevY, slope=dx?dy/dx:0;
             for(int k=0;k<=dx;k++){
-                int xx=prevX+k;float yy=prevY+slope*k;
-                const int begin=iround(yy);
-                for(int q=begin+1;q<b;q++){
+                int xx=prevX+k;
+                if(xx<clipPx.left||xx>=clipPx.right)continue;
+                float yy=prevY+slope*k;
+                const int begin=max(iround(yy)+1,int(clipPx.top));
+                const int endY=min(cb,int(clipPx.bottom));
+                for(int q=begin;q<endY;q++){
                     auto& dst=surface[q*width+xx];
                     dst=(dst==grid||dst==shade)?shade:fill;
                 }
@@ -275,12 +311,15 @@ void Canvas::area(Rect r,const vector<D2D1_POINT_2F>& pts,Color stroke,Color fil
             float weight=std::clamp(1.13f/sx,.68f,1.4f);
             line((prevX+.5f)/sx,(prevY+.5f)/sy,(x+.5f)/sx,(y+.5f)/sy,stroke,weight);
         } else {
-            // 首个有效读数也绘制一列，之后的区间共用同一端点。
-            const int yy=iround(y);
-            for(int q=yy+1;q<b;q++){
-                auto& dst=surface[q*width+x];dst=dst==grid?shade:fill;
+            if(x>=clipPx.left&&x<clipPx.right) {
+                const int yy=iround(y);
+                const int begin=max(yy+1,int(clipPx.top));
+                const int endY=min(cb,int(clipPx.bottom));
+                for(int q=begin;q<endY;q++){
+                    auto& dst=surface[q*width+x];dst=dst==grid?shade:fill;
+                }
+                pixel(x,yy,stroke,1.f);
             }
-            pixel(x,yy,stroke,1.f);
         }
         prevX=x;prevY=y;
     }
@@ -303,13 +342,11 @@ float Canvas::textWidth(const wstring& s,int size,Face face) {
     SelectObject(dc,old);
     return extent.cx/sx;
 }
-void Canvas::text(const wstring& s,Rect r,int size,Color c,Face f,Align align,int smallest) {
-    if(!s.empty()&&r.w>=2&&r.h>=2)labels.push_back({s,r,size,c,f,align,smallest});
+void Canvas::text(const wstring& s,Rect r,int size,Color c,Face f,Align align,int smallest,bool allowEllipsis) {
+    if(!s.empty()&&r.w>=2&&r.h>=2)labels.push_back({s,r,size,c,f,align,smallest,clipPx,allowEllipsis});
 }
 void Canvas::flushText() {
     if(labels.empty())return;
-    // 每个位置只缓存上次绘制的字形。只有文字、字号、色彩、位置和底色均相同时才复用。
-    // 第一遍只拷贝缓存，第二遍才调用 GDI，避免访问 DIB 与未完成的 GDI 批处理交错。
     if(cache.size()<labelOffset+labels.size())cache.resize(labelOffset+labels.size());
     auto solid=[&](const Glyphs& e) {
         if(e.x<0||e.y<0||e.x+e.w>width||e.y+e.h>height||!e.w||!e.h)return false;
@@ -323,7 +360,8 @@ void Canvas::flushText() {
         auto& q=labels[i];auto& e=cache[labelOffset+i];auto& a=q.rect;
         int id=q.size*10000+q.shrink*100+10*q.face+q.align;
         e.capture=false;
-        if(e.style==id&&e.label==q.text&&e.color==q.color&&e.area.x==a.x&&e.area.y==a.y&&
+        const bool isSubClip=(q.clip.left>0||q.clip.top>0||q.clip.right<width||q.clip.bottom<height);
+        if(!isSubClip&&e.style==id&&e.label==q.text&&e.color==q.color&&e.area.x==a.x&&e.area.y==a.y&&
            e.area.w==a.w&&e.area.h==a.h&&!e.pixels.empty()&&solid(e)) {
             for(int j=0;j<e.h;j++)memcpy((Color*)bits+(e.y+j)*width+e.x,e.pixels.data()+j*e.w,e.w*sizeof(Color));
             q.size=0;
@@ -349,11 +387,11 @@ void Canvas::flushText() {
         e.originX=rc.left+(q.align==Right?w-bounds.cx:q.align==Center?(w-bounds.cx)/2:0);
         e.originY=rc.top+(h-bounds.cy)/2;
         e.extent=bounds.cx;
-        // ClearType 字形边缘可超出逻辑字宽，缓存包含裁剪框内的抗锯齿像素。
+        const bool isSubClip=(q.clip.left>0||q.clip.top>0||q.clip.right<width||q.clip.bottom<height);
         e.x=max(int(rc.left),e.originX-3);e.y=max(int(rc.top),e.originY-2);
         e.w=min(int(rc.right),int(e.originX+bounds.cx)+3)-e.x;
         e.h=min(int(rc.bottom),int(e.originY+bounds.cy)+2)-e.y;
-        if(e.extent<=w&&e.w>0&&e.h>0&&e.x>=0&&e.y>=0&&e.x<width&&e.y<height&&e.w*e.h<48000) {
+        if(!isSubClip&&e.extent<=w&&e.w>0&&e.h>0&&e.x>=0&&e.y>=0&&e.x<width&&e.y<height&&e.w*e.h<48000) {
             e.background=((Color*)bits)[e.y*width+e.x];
             e.capture=solid(e);
         }
@@ -363,15 +401,20 @@ void Canvas::flushText() {
         const auto& q=labels[i];if(!q.size)continue;
         auto& e=cache[labelOffset+i];auto& r=q.rect;auto& s=q.text;
         RECT rc{iround(r.x*sx),iround(r.y*sy),iround(r.right()*sx),iround(r.bottom()*sy)};
+        RECT eff{};
+        if(!IntersectRect(&eff,&rc,&q.clip))continue;
         int w=int(rc.right-rc.left);
         SelectObject(dc,font(q.size,q.face));
         SetTextColor(dc,RGB(q.color>>16,(q.color>>8)&255,q.color&255));
         if(e.extent>w+1) {
-            clipped.push_back(s);
+            if(!q.allowEllipsis)clipped.push_back(s);
+            int saved=SaveDC(dc);
+            IntersectClipRect(dc,eff.left,eff.top,eff.right,eff.bottom);
             DrawTextW(dc,s.c_str(),int(s.size()),&rc,DT_SINGLELINE|DT_NOPREFIX|DT_VCENTER|DT_END_ELLIPSIS|
                       (q.align==Center?DT_CENTER:q.align==Right?DT_RIGHT:DT_LEFT));
+            RestoreDC(dc,saved);
         } else {
-            ExtTextOutW(dc,e.originX,e.originY,ETO_CLIPPED,&rc,s.c_str(),UINT(s.size()),nullptr);
+            ExtTextOutW(dc,e.originX,e.originY,ETO_CLIPPED,&eff,s.c_str(),UINT(s.size()),nullptr);
         }
     }
     SelectObject(dc,prior);GdiFlush();
@@ -382,4 +425,48 @@ void Canvas::flushText() {
         for(int j=0;j<e.h;j++)memcpy(e.pixels.data()+j*e.w,(Color*)bits+(e.y+j)*width+e.x,e.w*sizeof(Color));
     }
     labelOffset+=labels.size();labels.clear();
+}
+
+void Canvas::drawRgba16(float x,float y,const uint32_t* bgra16,float size) {
+    if(!bgra16||!bits)return;
+    int px=iround(x*sx), py=iround(y*sy);
+    int dstSz=max(8,iround(size*min(sx,sy)));
+    int x0=max(px,int(clipPx.left)), x1=min(px+dstSz,int(clipPx.right));
+    int y0=max(py,int(clipPx.top)),  y1=min(py+dstSz,int(clipPx.bottom));
+    if(x1<=x0||y1<=y0)return;
+    Color* dstBase=static_cast<Color*>(bits);
+    const float inv=16.f/float(dstSz);
+    for(int dy=y0;dy<y1;dy++) {
+        float syf=(dy-py+0.5f)*inv-0.5f;
+        int iy0=std::clamp(int(floorf(syf)),0,15);
+        int iy1=min(15,iy0+1);
+        float fy=std::clamp(syf-iy0,0.f,1.f);
+        Color* row=dstBase+size_t(dy)*width;
+        for(int dx=x0;dx<x1;dx++) {
+            float sxf=(dx-px+0.5f)*inv-0.5f;
+            int ix0=std::clamp(int(floorf(sxf)),0,15);
+            int ix1=min(15,ix0+1);
+            float fx=std::clamp(sxf-ix0,0.f,1.f);
+            auto sample=[&](int sxp,int syp,float w,float& ar,float& ag,float& ab,float& aa){
+                uint32_t c=bgra16[syp*16+sxp];
+                float a=((c>>24)&255)/255.f;
+                float wa=w*a;
+                aa+=wa;
+                ar+=wa*((c>>16)&255);
+                ag+=wa*((c>>8)&255);
+                ab+=wa*(c&255);
+            };
+            float ar=0,ag=0,ab=0,aa=0;
+            sample(ix0,iy0,(1-fx)*(1-fy),ar,ag,ab,aa);
+            sample(ix1,iy0,fx*(1-fy),ar,ag,ab,aa);
+            sample(ix0,iy1,(1-fx)*fy,ar,ag,ab,aa);
+            sample(ix1,iy1,fx*fy,ar,ag,ab,aa);
+            if(aa<=0.004f)continue;
+            unsigned a256=min(256u,unsigned(iround(aa*256.f)));
+            Color src=(unsigned(std::clamp(iround(ar/aa),0,255))<<16)|
+                      (unsigned(std::clamp(iround(ag/aa),0,255))<<8)|
+                      unsigned(std::clamp(iround(ab/aa),0,255));
+            row[dx]=a256>=256u?src:mix(row[dx],src,a256);
+        }
+    }
 }

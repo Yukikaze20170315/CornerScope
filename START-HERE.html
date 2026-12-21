@@ -26,30 +26,30 @@ small,footer{color:var(--sub);font-size:14px}footer{border-top:1px solid var(--l
 <body>
 <main>
 <section lang="zh-CN" id="zh">
-<nav><strong>WINDOWS x64　/　2.2.0</strong><span><a href="#en" lang="en">English</a>　·　简体中文</span></nav>
+<nav><strong>WINDOWS x64　/　4.0.0</strong><span><a href="#en" lang="en">English</a>　·　简体中文</span></nav>
 <aside>本项目由维护者使用 <b>6.3 Astra Persistent</b> 专为个人电脑制作，仅分享自用版本，未做兼容性优化。换一台电脑时，可能需要用 AI Agent 根据你的硬件、驱动和传感器配置自行适配源码。</aside>
 <h1>CornerScope</h1>
-<p>在同一段 30 秒里看清每个逻辑处理器和显卡各模块的变化。</p>
+<p>集 CPU 逐线程曲线、多卡 / 核显 / NPU、16Pin 逐针电流、高速进程页与启动应用管理于一体的桌角面板。</p>
 <ol>
-<li><h2>01　打开面板</h2><p>完整解压，运行 <code>CornerScope.exe</code>。点击左栏切页，右键设置，按 Esc 返回总览。程序界面为简体中文。</p></li>
-<li><h2>02　显卡细节</h2><p>如需 RT、FMA、着色器和 DRAM 指标，可选运行 <code>Setup-NVIDIA.cmd</code>。确认后从 NVIDIA 下载组件。已安装对应 CUPTI 时可以跳过。</p></li>
-<li><h2>03　温度与功耗</h2><p>在自己的 <a href="https://www.aida64.com/downloads">AIDA64</a> 中启用共享内存。交互窗口不必导入模板，也不必开启增强模板输出。</p></li>
+<li><h2>01　打开与切页</h2><p>完整解压后运行 <code>CornerScope.exe</code>。左上角切换总览 / 进程 / 启动，点左栏看硬件详情，拖拽底边向下展开多卡，右键设置深色模式、16Pin 保护与免 UAC 自启。</p></li>
+<li><h2>02　显卡深度指标</h2><p>如需 RT、FMA、着色器和 DRAM 指标，可选运行 <code>Setup-NVIDIA.cmd</code>，确认后从 NVIDIA 官方下载校验 CUPTI 13.5.76 配套库。已安装对应 CUDA 13.x 可直接跳过。</p></li>
+<li><h2>03　功耗与温度来源</h2><p>整机核心功耗支持 Windows 原生 EMI 免第三方直读；CPU 温度优先读 AIDA64 共享内存，缺失时自动回退读取同会话内的 MSI Afterburner 共享内存。</p></li>
 </ol>
-<a href="assets/overview.png"><img src="assets/overview.png" alt="高负载下的 32 个 CPU 历史图和 25 项 GPU 指标"></a>
+<a href="assets/overview.png"><img src="assets/overview.png" alt="CornerScope v4.0 总览：顶部导航与整机总功耗、32 个 CPU 历史图、夜神 16Pin 六针电流与 25 项 GPU 指标"></a>
 <p><a href="https://github.com/Yukikaze20170315/CornerScope/blob/main/docs/guide.zh-CN.md">使用指南</a>　·　<a href="https://github.com/Yukikaze20170315/CornerScope/blob/main/docs/measurements.zh-CN.md">性能实测</a>　·　<a href="https://github.com/Yukikaze20170315/CornerScope">源码</a></p>
 <small>随包的两份 SPZIP 是个人硬件布局。请先备份原有 SensorPanel。依赖与第三方授权见 THIRD_PARTY_NOTICES.md。</small>
 </section>
 <section id="en">
-<nav><strong>WINDOWS x64　/　2.2.0</strong><span>English　·　<a href="#zh" lang="zh-CN">简体中文</a></span></nav>
+<nav><strong>WINDOWS x64　/　4.0.0</strong><span>English　·　<a href="#zh" lang="zh-CN">简体中文</a></span></nav>
 <aside>This personal build was made with <b>6.3 Astra Persistent</b> for the maintainer’s own PC. It is shared as-is, without compatibility work for other computers. You may need an AI agent to adapt the code to your hardware, drivers and sensors.</aside>
 <h1>CornerScope</h1>
-<p>Watch CPU threads and GPU engines move through the same 30 seconds.</p>
+<p>Per-thread CPU histories, multi-GPU / NPU engines, 16-pin current, fast Processes and Startup apps in one native window.</p>
 <ol>
-<li><h2>01　Open the panel</h2><p>Extract the full ZIP and run <code>CornerScope.exe</code>. Click the sidebar, right-click for settings or press Esc for the overview. The UI is in Simplified Chinese.</p></li>
-<li><h2>02　GPU details</h2><p>For RT, FMA, shader and DRAM activity, optionally run <code>Setup-NVIDIA.cmd</code>. It asks before downloading from NVIDIA. Skip it if you already have matching CUPTI libraries.</p></li>
-<li><h2>03　Thermals</h2><p>Enable shared memory in your own <a href="https://www.aida64.com/downloads">AIDA64</a> installation for power and temperatures. The standalone window needs no SensorPanel import or enhanced output.</p></li>
+<li><h2>01　Launch &amp; navigate</h2><p>Extract the full ZIP and run <code>CornerScope.exe</code>. Switch Overview / Processes / Startup at top-left, drag the bottom edge to expand extra GPUs, and right-click for dark mode, 16-pin protection and optional UAC-free autostart.</p></li>
+<li><h2>02　Extra GPU counters</h2><p>For RT, FMA, shader and DRAM activity, optionally run <code>Setup-NVIDIA.cmd</code> to download and verify NVIDIA’s CUPTI 13.5.76 companion. Skip it if you already have matching CUDA 13.x CUPTI installed.</p></li>
+<li><h2>03　Power &amp; thermals</h2><p>Core system power uses native Windows EMI + discrete GPUs; CPU temperature reads AIDA64 shared memory first and automatically falls back to a running MSI Afterburner session when available.</p></li>
 </ol>
-<a href="assets/overview.png"><img src="assets/overview.png" alt="32 logical CPU charts and 25 GPU metrics on the reference PC under load"></a>
+<a href="assets/overview.png"><img src="assets/overview.png" alt="CornerScope v4.0 overview with top navigation, total power, 32 CPU thread charts, 16-pin per-pin current bar and 25 GPU metrics"></a>
 <p><a href="https://github.com/Yukikaze20170315/CornerScope/blob/main/docs/guide.md">English guide</a>　·　<a href="https://github.com/Yukikaze20170315/CornerScope/blob/main/docs/measurements.md">Measurements</a>　·　<a href="https://github.com/Yukikaze20170315/CornerScope">Source</a></p>
 <small>The optional SPZIP layouts use my hardware labels. Back up your SensorPanel before importing them. See THIRD_PARTY_NOTICES.md for component licenses.</small>
 </section>

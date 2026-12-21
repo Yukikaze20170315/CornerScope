@@ -1,12 +1,12 @@
 # Third-party notices
 
-CornerScope’s original code, documentation and panel layouts are distributed under the Attribution Assurance License (SPDX AAL). See LICENSE, LICENSE.asc and SIGNING-KEY.asc. Third-party libraries and SDK files retain their own terms. The project license grants no rights to NVIDIA or FinalWire software.
+CornerScope’s original code, documentation and panel layouts are distributed under the Attribution Assurance License (SPDX AAL). See LICENSE, LICENSE.asc and SIGNING-KEY.asc. Third-party libraries and SDK files retain their own terms. The project license grants no rights to NVIDIA, FinalWire, Micro-Star International (MSI) or ASUS software.
 
 ## NVIDIA
 
 The Windows release includes the unmodified Windows x64 CUPTI library, cupti64_13.dll (CUPTI 13.5.76), solely for use by CornerScope under the [CUDA Toolkit 13.5.1 license, sections 1.1, 1.2 and 2.6](https://docs.nvidia.com/cuda/eula/index.html). The license text accompanies the DLL in runtime/NVIDIA-CUDA-LICENSE.txt. Do not extract or redistribute NVIDIA components as a standalone product or relicense them under AAL. If redistributing your own build, obtain the SDK directly from NVIDIA and follow all relevant distribution conditions.
 
-The optional helper retrieves NVIDIA’s official CUPTI archive to install nvperf_host.dll on the user's computer. It does not supply any proprietary header, driver or host-library code in the source repository. NVIDIA provides the graphics driver and NVML separately. The header notices below apply to NVIDIA material only.
+The optional helper retrieves NVIDIA’s official CUPTI archive to install nvperf_host.dll on the user's computer. It does not supply any proprietary header, driver or host-library code in the source repository. NVIDIA provides the graphics driver, NVAPI and NVML separately. The header notices below apply to NVIDIA material only.
 
 ### NVML header notice
 
@@ -85,23 +85,22 @@ U.S. Government End Users.  These Licensed Deliverables are a
 computer software documentation" as such terms are used in 48
 C.F.R. 12.212 (SEPT 1995) and is provided to the U.S. Government
 only as a commercial end item.  Consistent with 48 C.F.R.12.212 and
-48 C.F.R. 227.7202-1 through 227.7202-4 (JUNE 1995), all
-U.S. Government End Users acquire the Licensed Deliverables with
-only those rights set forth herein.
+48 C.F.R. 227.7202-1 through 227.7202-4 (JUNE 1995), all U.S.
+Government End Users acquire the source code with only those rights
+set forth herein.
 
-Any use of the Licensed Deliverables in individual and commercial
-software must include, in the user documentation and internal
-comments to the code, the above Disclaimer and U.S. Government End
-Users Notice.
+Any use of this source code in individual and commercial software must
+include, in the user documentation and internal comments to the code,
+the above Disclaimer and U.S. Government End Users Notice.
 
 ## Author avatar
 
 The maintainer supplied `assets/author.jpg` as their profile image. It is displayed for identification. The AAL covering CornerScope's original code does not grant separate rights to the underlying artwork.
 
-## AIDA64
+## AIDA64 and MSI Afterburner
 
-AIDA64 is a product of FinalWire Ltd. It is optional and separately licensed. No AIDA64 executable, license, key or user configuration is distributed here. The SPZIP files are original SensorPanel layouts for this particular machine. Neither NVIDIA nor FinalWire sponsors or endorses CornerScope.
+AIDA64 is a product of FinalWire Ltd., and MSI Afterburner is a product of Micro-Star International Co., Ltd. Both are optional, separately obtained external tools. CornerScope only reads their local shared-memory interfaces (`AIDA64_SensorValues` and `MAHMSharedMemory`) in read-only mode when already running; no AIDA64 or MSI Afterburner executable, library, license, key or user configuration is distributed here. The SPZIP files are original SensorPanel layouts for this particular machine. Neither NVIDIA, FinalWire, MSI nor ASUS sponsors or endorses CornerScope.
 
 ## 中文说明
 
-AAL 只覆盖本项目有权许可的原创内容。维护者提供的头像用于标识作者，代码许可不另行授予该图像的美术作品权利。Windows 发行包内的 CUPTI 主库仅供 CornerScope 使用，遵循随附的 NVIDIA 条款。可选工具从 NVIDIA 官方下载配套组件。AIDA64 是独立授权的可选软件，本项目只提供原创布局。引用产品名称仅为说明适用条件。
+AAL 只覆盖本项目有权许可的原创内容。维护者提供的头像用于标识作者，代码许可不另行授予该图像的美术作品权利。Windows 发行包内的 CUPTI 主库仅供 CornerScope 使用，遵循随附的 NVIDIA 条款。可选工具从 NVIDIA 官方下载配套组件。AIDA64 与 MSI Afterburner 均为独立外部软件，本程序仅在其运行时只读访问本地共享内存，不打包或分发其程序、授权或配置；SPZIP 为原创布局。引用硬件与软件名称仅为说明适用条件。
