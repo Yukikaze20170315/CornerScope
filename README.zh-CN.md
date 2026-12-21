@@ -9,7 +9,7 @@ CornerScope 是一款轻量原生 Windows x64 桌角性能监控与任务管理�
 
 [**下载 Windows x64 成品（v4.0.0）**](https://github.com/Yukikaze20170315/CornerScope/releases/download/v4.0.0/CornerScope-4.0.0-win-x64.zip) · [下载源码](https://github.com/Yukikaze20170315/CornerScope/releases/download/v4.0.0/CornerScope-4.0.0-source.zip) · [发行说明与校验文件](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v4.0.0)
 
-**4.1 开发版**　鼠标停在横线、空图表或受限读数上，即可查看原因、数据来源和设置路径。CPU、内存条与磁盘温度统一从 AIDA64 读取。上方下载和以下截图对应已发布的 4.0.0。
+**4.1 开发版**　鼠标停在横线、空图表或受限读数上，即可查看原因、数据来源和设置路径。每张显卡的标题栏并排显示核心和显存温度。RTX 50 系优先通过 NVAPI 读取显存温度。上方下载和以下截图对应已发布的 4.0.0。
 
 **深色模式 · 双显卡**　RTX 5090 和 RTX 5060 Ti 在同一条时间轴上分别显示引擎负载。
 
@@ -40,7 +40,7 @@ CornerScope 是一款轻量原生 Windows x64 桌角性能监控与任务管理�
 1. 下载上面的 **Windows x64 成品**，完整解压整个目录，运行 `CornerScope.exe`（无需开发工具，界面为简体中文）。[完整使用说明](docs/guide.zh-CN.md)
 2. 左上角切换 **总览 / 进程 / 启动**，点击左栏查看具体硬件详情，拖拽窗口底边向下拉伸。右键任意位置可调整刷新间隔、历史时长、显卡采样档位、主题、16Pin 保护与可选自启权限。按 **Esc** 返回总览。
 3. 要查看 6 项额外的 NVIDIA CUPTI 底层计数器（RT / FMA / 着色器 / DRAM 活跃度），可沿用已安装的 CUDA 13.5（或 13.2），或运行一次 **`Setup-NVIDIA.cmd`** 从 NVIDIA 官方下载并 SHA-256 校验 17.6 MB 的 CUPTI 13.5.76 归档补齐 `nvperf_host.dll`。持久开启 CUPTI 会关闭部分显卡时钟门控（参考机 RTX 5090 约增加 40–80 W 板卡功耗）；如更看重省电，可随时切换「轻量常开（NVML GPM）」（19 项显卡指标，释放 CUPTI 会话）。
-4. 如需 CPU、内存条、硬盘或显存温度，启动 [AIDA64](https://www.aida64.com/downloads)，进入「文件 → 设置 → 硬件监视工具 → 外部程序」，勾选「允许共享内存」和所需传感器，点击「应用」。[数据来源与排查](docs/guide.zh-CN.md#缺少读数时)
+4. 如需 CPU、内存条、硬盘温度或显存温度备用来源，启动 [AIDA64](https://www.aida64.com/downloads)，进入「文件 → 设置 → 硬件监视工具 → 外部程序」，勾选「允许共享内存」和所需传感器，点击「应用」。[数据来源与排查](docs/guide.zh-CN.md#缺少读数时)
 
 ## 4.0.0 参考电脑上的性能开销
 

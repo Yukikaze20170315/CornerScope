@@ -1,6 +1,7 @@
 #define INITGUID
 #include "model.h"
 #include "cpu_thermal.h"
+#include "vram_thermal.h"
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
@@ -625,6 +626,8 @@ struct NvTelemetry {
     using FnI2CReadEx=int(__cdecl*)(void*,void*,void*);
     FnUnload fnNvUnload=nullptr;
     FnI2CReadEx fnI2CReadEx=nullptr;
+    vram::Api memoryApi;
+    vector<vram::Reader> memoryReaders;
     struct AstralHandle {
         void* nvapiGpu=nullptr;
         uint8_t portId=1;
@@ -669,6 +672,11 @@ struct NvTelemetry {
 
     void init(vector<GpuInfo>& gpus) {
         astral.assign(gpus.size(),{});
+        // Keep the Windows PCI coordinates before any NVML display fallback
+        // can supply an address for an adapter with incomplete identity.
+        vector<vram::Pci> windowsPci;
+        for(const auto& g:gpus)windowsPci.push_back(vram::windowsAddress(g));
+        memoryReaders.assign(gpus.size(),{});
         // 1. 初始化 NVML 并按 PCI Bus/Device 精确映射到 GpuInfo
         nvmlLib=LoadLibraryExW(L"nvml.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
         if(nvmlLib) {
@@ -755,17 +763,23 @@ struct NvTelemetry {
                 fnNvUnload=reinterpret_cast<FnUnload>(qi(0xD22BDD7Eu));
                 auto fnEnum=reinterpret_cast<FnEnumGpus>(qi(0xE5AC921Fu));
                 auto fnBus=reinterpret_cast<FnGetBusId>(qi(0x1BE0B8E5u));
+                auto fnSlot=reinterpret_cast<FnGetBusId>(qi(0x2A0A350Fu));
                 auto fnPci=reinterpret_cast<FnGetPciId>(qi(0x2DDFB66Eu));
                 fnI2CReadEx=reinterpret_cast<FnI2CReadEx>(qi(0x4D7B0709u));
-                if(fnInit&&fnEnum&&fnBus&&fnPci&&fnI2CReadEx&&fnInit()==0) {
+                if(fnInit&&fnEnum&&fnBus&&fnPci&&fnInit()==0) {
                     nvapiReady=true;
+                    memoryApi.load(qi);
                     void* handles[64]{}; uint32_t cnt=0;
-                    if(fnEnum(handles,&cnt)==0&&cnt>0) {
+                    if(fnEnum(handles,&cnt)==0&&cnt>0&&cnt<=64) {
+                        vector<vram::Physical> physical;
                         for(uint32_t k=0;k<cnt&&k<64;k++) {
                             uint32_t bus=0,dev=0,sub=0,rev=0,ext=0;
                             if(fnBus(handles[k],&bus)!=0||fnPci(handles[k],&dev,&sub,&rev,&ext)!=0)continue;
+                            uint32_t slot=0;
+                            if(fnSlot&&(dev&0xFFFFu)==0x10deu&&fnSlot(handles[k],&slot)==0)
+                                physical.push_back({{bus,slot,dev>>16,sub,true},handles[k]});
                             // 只对华硕子系统卡 (0x1043) 探测 IT8915 0x2B，避免触碰其他厂商陌生 I2C 芯片
-                            if((sub&0xFFFFu)!=0x1043u)continue;
+                            if(!fnI2CReadEx||(sub&0xFFFFu)!=0x1043u)continue;
                             uint32_t devId=(dev>>16)&0xFFFFu;
                             // NVAPI 这里仅提供总线号。两个同型号目标不能依靠枚举顺序来区分。
                             int target=-1;
@@ -796,13 +810,15 @@ struct NvTelemetry {
                                 }
                             }
                         }
+                        for(size_t i=0;i<gpus.size();++i)
+                            memoryReaders[i].bind(memoryApi,vram::resolve(windowsPci,i,physical),gpus[i].name);
                     }
                 }
             }
         }
     }
 
-    void sample(vector<GpuData>& out,const vector<GpuInfo>& infos,ULONGLONG nowMs) const {
+    void sample(vector<GpuData>& out,const vector<GpuInfo>& infos,ULONGLONG nowMs,uint32_t vramMask) {
         for(size_t i=0;i<infos.size()&&i<out.size();i++) {
             auto& g=out[i];
             int ni=infos[i].nvmlIndex;
@@ -814,6 +830,11 @@ struct NvTelemetry {
                     g.watts=val/1000.;
                 if(fnNvmlClock&&fnNvmlClock(nvmlDevs[ni],NVML_CLOCK_GRAPHICS,&val)==NVML_SUCCESS&&val>0)
                     g.clock=double(val);
+            }
+            if(infos[i].isNvidia&&infos[i].kind!=GpuKind::Npu&&i<memoryReaders.size()) {
+                if(i>=MaxGpus||!(vramMask&(1u<<i)))g.memSource=VramSource::Pending;
+                else if(!nvapiReady)g.memSource=VramSource::Unsupported;
+                else memoryReaders[i].sample(memoryApi,g);
             }
             if(i<astral.size()&&astral[i].valid) {
                 uint8_t raw[24]{};
@@ -1120,7 +1141,7 @@ struct GpuManager {
         h.syncLegacyPrimary();
     }
 
-    void sample(Sample& s,Hardware& h,double dt) {
+    void sample(Sample& s,Hardware& h,double dt,uint32_t vramMask=0) {
         s.gpus.resize(h.gpus.size());
         batch.read(batchLoads,batchSeen,dt);
         auto time=GetTickCount64();
@@ -1191,7 +1212,7 @@ struct GpuManager {
                 }
             }
         }
-        nv.sample(s.gpus,h.gpus,time);
+        nv.sample(s.gpus,h.gpus,time,vramMask);
     }
 };
 
@@ -1286,7 +1307,10 @@ void parseAidaXml(Sample& s,const Hardware& h,const std::string& xml) {
             size_t gi=gpuFor(id[4],start,end);
             if(gi<s.gpus.size()) {
                 if(id.size()==5&&!good(s.gpus[gi].temp))s.gpus[gi].temp=x;
-                else if(id.substr(5)=="MEM"&&!good(s.gpus[gi].memTemp))s.gpus[gi].memTemp=x;
+                else if(id.substr(5)=="MEM"&&!good(s.gpus[gi].memTemp)){
+                    s.gpus[gi].memTemp=x;
+                    s.gpus[gi].memSource=VramSource::Aida64;
+                }
             } else if(gpuCount>1) {
                 if(id.size()==5)s.unassignedGpuT=true;
                 else if(id.substr(5)=="MEM")s.unassignedVramT=true;
@@ -1369,7 +1393,7 @@ struct Reader::Impl {
         inventoryCPU(hw);inventoryMemory(hw);inventoryDisks(hw);
         nics.find(hw);gpus.start(hw);
     }
-    Sample get(bool withApps,SensorMode mode,int intervalMs,bool onlyEngines,uint32_t gpuActiveMask) {
+    Sample get(bool withApps,SensorMode mode,int intervalMs,bool onlyEngines,uint32_t gpuActiveMask,uint32_t vramMask) {
         LARGE_INTEGER now{};QueryPerformanceCounter(&now);
         double dt=prev.QuadPart?(now.QuadPart-prev.QuadPart)/double(frequency.QuadPart):0;prev=now;
         if(dt>7.5){dt=0;cpu.prev.clear();appTick=0;}
@@ -1382,7 +1406,7 @@ struct Reader::Impl {
             return s;
         }
         counters.sample(s,hw);cpu.sample(s,hw.threads);mem.sample(s.ram);
-        nics.sample(s,hw,dt);gpus.sample(s,hw,dt);readAida(s,hw);emi.sample(s);
+        nics.sample(s,hw,dt);gpus.sample(s,hw,dt,vramMask);readAida(s,hw);emi.sample(s);
         if(withApps&&(!appTick||s.ms-appTick>=4750)){mem.processes();appTick=s.ms;}
         if(!withApps&&appTick){
             appTick=0;vector<BYTE>().swap(mem.scratch);vector<AppMem>().swap(mem.apps);
@@ -1394,8 +1418,8 @@ struct Reader::Impl {
 };
 Reader::Reader():p(new Impl){}
 Reader::~Reader()=default;
-Sample Reader::sample(bool a,SensorMode mode,int intervalMs,bool minimal,uint32_t gpuActiveMask){
-    return p->get(a,mode,intervalMs,minimal,gpuActiveMask);
+Sample Reader::sample(bool a,SensorMode mode,int intervalMs,bool minimal,uint32_t gpuActiveMask,uint32_t vramMask){
+    return p->get(a,mode,intervalMs,minimal,gpuActiveMask,vramMask);
 }
 void Reader::endDeep(){vector<GpuData> unused;p->pm.poll(unused,p->hw.gpus,SensorMode::Windows,500,0);}
 void Reader::rest(){

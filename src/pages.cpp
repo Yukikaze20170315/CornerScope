@@ -366,17 +366,32 @@ struct Painter {
     }
     // The summary is a single right-aligned label. Locate the actual text instead
     // of assuming equal-width cells when the values switch to dashes.
-    int summaryPart(float end,float y,const wstring& text) {
-        if(!over({end-330,y-14,336,28}))return -1;
-        auto left=end-c.textWidth(text,17,Number);
+    int summaryPart(float end,float y,const wstring& text,const wchar_t* divider=L"     ") {
+        if(!over({end-410,y-14,416,28}))return -1;
+        const float left=end-c.textWidth(text,17,Number);
         if(v.mx<left-7)return -1;
+        const auto step=wcslen(divider);
+        const float halfSpace=c.textWidth(divider,17,Number)*.5f;
         int part=0;
-        auto split=text.find(L"     ");
-        while(split!=wstring::npos){
-            if(v.mx<left+c.textWidth(text.substr(0,split+2),17,Number))break;
-            ++part;split=text.find(L"     ",split+5);
+        for(auto split=text.find(divider);split!=wstring::npos;split=text.find(divider,split+step)){
+            if(v.mx<left+c.textWidth(text.substr(0,split),17,Number)+halfSpace)break;
+            ++part;
         }
         return part;
+    }
+    void memoryTip(const GpuData& g,const GpuInfo* info) {
+        if(!good(g.memTemp)){
+            explain(readout::graphicsSensor(s,info,false,true,g.memSource));
+            return;
+        }
+        wstring source=g.memSource==VramSource::Aida64?L"AIDA64 共享内存":
+            g.memSource==VramSource::Blackwell?L"NVIDIA NVAPI · RTX 50 显存通道":L"NVIDIA NVAPI";
+        if(info&&info->pciKnown)source+=fmt(L"  ·  PCI %02X:%02X",info->pciBus,info->pciDev);
+        tip(L"显存温度  "+temp(g.memTemp)+L"  ·  "+source);
+    }
+    void coreTip(const GpuData& g,const GpuInfo* info) {
+        if(!good(g.temp))explain(readout::graphicsSensor(s,info,false));
+        else tip(L"核心温度  "+temp(g.temp)+(info?L"  ·  "+info->name:L""));
     }
     float hx=0,hy=0;
     vector<D2D1_POINT_2F> points;
@@ -505,7 +520,7 @@ struct Painter {
         auto left=X+3;
         float titleWidth=c.textWidth(title,21,Number)+12;
         float maxEnd=buttons?1023.f:RightX-1;
-        float valWidth=min(c.textWidth(metrics,17,Number)+5,321.f);
+        float valWidth=min(c.textWidth(metrics,17,Number)+5,buttons?321.f:398.f);
         float badgeW=badge.empty()?0.f:(c.textWidth(badge,11,Strong)+14.f);
         float swW=showSwitcher?72.f:0.f;
         float extraW=(badgeW>0?badgeW+6:0)+(swW>0?swW+6:0);
@@ -1071,17 +1086,21 @@ struct Painter {
             const GpuInfo* info=size_t(gi)<hw.gpus.size()?&hw.gpus[gi]:nullptr;
             wstring titleStr=multiGpu?(info?info->shortLabel:fmt(L"GPU %d",gi)):wstring(L"GPU");
             wstring modelStr=info?info->name:hw.gpu;
-            wstring metricsStr=percentText(g.load)+L"     "+unit(g.watts,L" W")+L"     "+temp(g.temp);
+            const bool showMemory=!info||info->kind!=GpuKind::Npu;
+            wstring metricsStr=percentText(g.load)+L"　"+unit(g.watts,L" W");
+            if(showMemory)metricsStr+=L"　核心 "+temp(g.temp)+L"　显存 "+temp(g.memTemp);
+            else metricsStr+=L"　"+temp(g.temp);
             wstring badge;Color bBg=0,bInk=0;
             if(box.hasPinBar){badge=L"夜神 16Pin";bBg=pal.badgeAstralBg;bInk=pal.badgeAstralInk;}
             else if(info&&info->kind==GpuKind::Integrated){badge=L"核显";bBg=pal.igpuFill;bInk=pal.igpuTitle;}
             else if(info&&info->kind==GpuKind::Npu){badge=L"NPU";bBg=pal.npuFill;bInk=pal.npuTitle;}
             Rect sw=mainGroup(box.y,box.y+box.h,titleStr,modelStr,metricsStr,
                       info?gpuTitleColor(*info,pal):pal.gpuTitle,false,multiGpu,badge,bBg,bInk);
-            const int part=summaryPart(RightX-1,box.y,metricsStr);
+            const int part=summaryPart(RightX-1,box.y,metricsStr,L"　");
             if(part==0&&!good(g.load))explain(readout::wddm(L"GPU 利用率",first()));
             if(part==1&&!good(g.watts))explain(readout::graphicsSensor(s,info,true));
-            if(part==2&&!good(g.temp))explain(readout::graphicsSensor(s,info,false));
+            if(part==2)coreTip(g,info);
+            if(part==3&&showMemory)memoryTip(g,info);
             if(multiGpu&&box.slotIndex>=0&&size_t(box.slotIndex)<MaxGpus)v.switcherRects[box.slotIndex]=sw;
             if(box.hasPinBar)pinBar(gi,X,box.y+16.f,W,false);
             for(int i=0;i<int(box.modules.size());i++) {
@@ -1188,8 +1207,8 @@ struct Painter {
         if(!good(g.memory)&&over({X+123,statY,144,54}))explain(readout::wddm(L"专用显存"));
         if(!good(g.shared)&&over({X+279,statY,151,54}))explain(readout::wddm(L"共享显存"));
         if(!good(g.watts)&&over({X+431,statY,122,54}))explain(readout::graphicsSensor(s,info,true));
-        if(!good(g.temp)&&over({X+574,statY,110,54}))explain(readout::graphicsSensor(s,info,false));
-        if(!good(g.memTemp)&&over({X+714,statY,120,54}))explain(readout::graphicsSensor(s,info,false,true));
+        if(over({X+574,statY,110,54}))coreTip(g,info);
+        if(over({X+714,statY,120,54}))memoryTip(g,info);
         if(info&&info->isNvidia&&over({X,bottomY-32.f,510,28})){
             if(v.activeMode()>=SensorMode::Full&&!g.collecting)explain(readout::module(Ray,info,g,v,first()));
             else if(v.activeMode()>=SensorMode::Gpm&&!g.hasGpm)explain(readout::module(Occupancy,info,g,v,first()));
@@ -2003,19 +2022,22 @@ float View::sideScrollLimit(const Display& d) const {
     auto sl=computeSideLayout(d.hw,logicalH,sideScroll);
     return sl.scrollable?max(0.f,sl.totalH-sl.clipH):0.f;
 }
-uint32_t View::activeGpuMask(const Display& d) const {
-    if(d.hw.gpus.empty())return 1u;
+GpuRequests View::gpuRequests(const Display& d,bool visible) const {
+    if(d.hw.gpus.empty())return {};
     uint32_t m=0;
     if(page==Page::Gpu)m=1u<<std::clamp(activeGpu,0,int(d.hw.gpus.size())-1);
     else if(page==Page::Home) {
         const Sample* latest=d.series.empty()?nullptr:&d.series.back();
         m=computeHomeLayout(d.hw,*this,latest,logicalH).visibleMask();
     } else m=1u<<resolvedGpu(d.hw,0);
+    // SensorPanel output may request another counter slot. It never consumes
+    // VRAM temperatures, so use the visible card set before that expansion.
+    const auto memory=visible&&(page==Page::Home||(page==Page::Gpu&&!gpuGrid))?m:0u;
     // M04：仅当开启 AIDA64 增强输出时才额外显式纳入主 N 卡，否则允许核显/NPU 页面下 N 卡掩码为 0
     if(bridge) {
         for(size_t i=0;i<d.hw.gpus.size()&&i<MaxGpus;i++)if(d.hw.gpus[i].isNvidia){m|=(1u<<i);break;}
     }
-    return m;
+    return {m,memory};
 }
 
 void render(Canvas& c,const Display& d,const View& v,ReadoutTip* shown) {

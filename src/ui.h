@@ -274,6 +274,10 @@ struct SideLayout {
     int hiddenBelow=0, hiddenAbove=0;
 };
 
+struct GpuRequests {
+    uint32_t counters=1u;
+    uint32_t vram=0;
+};
 struct View {
     Page page=Page::Home;
     bool top=false,bridge=false,byCommit=false,pmAllowed=false,attribution=false;
@@ -345,7 +349,7 @@ struct View {
     int clampedProcScroll() const;
     int clampedStartupScroll() const;
     float sideScrollLimit(const Display& d) const;
-    uint32_t activeGpuMask(const Display& d) const;
+    GpuRequests gpuRequests(const Display& d,bool visible=true) const;
     int resolvedGpu(const Hardware& hw,int slot) const;
 };
 

@@ -1,6 +1,9 @@
 #include "ui.h"
 #include "bridge.h"
 #include "cpu_thermal.h"
+#ifdef SCOPE_VERIFY
+#include "vram_thermal.h"
+#endif
 #include "startup.h"
 #include <windowsx.h>
 #include <dwmapi.h>
@@ -437,6 +440,7 @@ struct Feed {
     std::atomic<ULONGLONG> deadline{0};
     std::atomic<int> intervalMs{View::DefaultIntervalMs};
     std::atomic<uint32_t> gpuMask{1u};
+    std::atomic<uint32_t> vramMask{0u};
     struct PowerRequest {
         uint64_t generation=0,epoch=0,at=0;
         int plan=500;
@@ -808,7 +812,7 @@ struct Feed {
                     uint64_t revision=0;
                     auto hk=getTestHook(&revision);
                     runHook(hk,false);
-                    auto sample=reader->sample(list,requested,cadence,minimal.load(),gpuMask.load());
+                    auto sample=reader->sample(list,requested,cadence,minimal.load(),gpuMask.load(),vramMask.load());
                     sample.readerGeneration=generation;
                     for(size_t i=0;i<sample.gpus.size()&&i<reader->hardware().gpus.size();i++)
                         sample.gpus[i].identity=reader->hardware().gpus[i].identity();
@@ -1575,10 +1579,13 @@ public:
         }
         feed.criticalLimit.store(v.pinCfg.criticalAmps);
         feed.apps=full&&v.page==Page::Ram;
+        // VRAM temperature has no history plot. Use the next regular sample
+        // instead of waking the sampler when switching pages.
+        auto requested=v.gpuRequests(data,full);
+        feed.vramMask=requested.vram;
         feed.deadline=v.pmUntil;
         feed.minimal=idle&&v.bridge&&!history;
-        uint32_t newMask=v.activeGpuMask(data);
-        bool changedMask=feed.gpuMask.exchange(newMask)!=newMask;
+        bool changedMask=feed.gpuMask.exchange(requested.counters)!=requested.counters;
         bool changedPm=feed.counters.exchange(v.pmAllowed)!=v.pmAllowed;
         bool changedProfile=feed.profile.exchange(v.profile)!=v.profile;
         bool changedSleep=feed.pause.exchange(halt)!=halt;
@@ -2517,7 +2524,7 @@ public:
             int rem=id-FocusModule;
             int gi=rem/ModuleCount, module=rem%ModuleCount;
             v.activeGpu=gi;
-            select(Page::Gpu);v.gpuGrid=false;
+            v.gpuGrid=false;select(Page::Gpu);
             if(v.fixedGpuSlot(data.hw,0))return;
             auto it=std::find(v.slots.begin(),v.slots.end(),module);
             if(it!=v.slots.end())std::iter_swap(it,v.slots.begin());
@@ -2585,7 +2592,7 @@ public:
         if(id>=RateBase&&id<RateBase+int(std::size(IntervalsMs))){v.intervalMs=IntervalsMs[id-RateBase];opt.dirty=true;mode();refresh();return;}
         switch(id) {
         case Period:case Menu:case ChooseRate:case ChooseProfile:menu(id);return;
-        case ToggleGpuGrid:v.gpuGrid=!v.gpuGrid;opt.dirty=true;break;
+        case ToggleGpuGrid:v.gpuGrid=!v.gpuGrid;opt.dirty=true;mode();break;
         case ToggleCpuLabels:v.cpuLabels=!v.cpuLabels;opt.dirty=true;break;
         case Toggle16Pin:v.show16Pin=!v.show16Pin;opt.dirty=true;break;
         case TogglePinShutdown:
@@ -2696,9 +2703,10 @@ public:
         case Sensor: {
             const Sample* last=data.series.empty()?nullptr:&data.series.back();
             auto info=fmt(L"CPU 温度    %s\n\n",cpu_thermal::sourceName(last));
-            info+=L"CPU、CCD、内存、硬盘和显存温度来自 AIDA64。在「文件 → 设置 → 硬件监视工具 → 外部程序」勾选「允许共享内存」，勾选相应温度并应用。\n\n"
+            info+=L"CPU、CCD、内存条和硬盘温度来自 AIDA64。打开「文件 → 设置 → 硬件监视工具 → 外部程序」，勾选「允许共享内存」和对应温度，点击「应用」。\n\n"
                   L"Windows 提供 CPU、内存、磁盘、网卡和 GPU 引擎统计。CPU 封装功耗还可使用 Windows EMI。进程磁盘和网络速率优先使用管理员模式下的 ETW。\n\n"
-                  L"NVIDIA 显卡通过 NVML 和 GPM 获取温度、功耗与负载，CUPTI 提供光追等深度指标。其他显卡使用 WDDM。夜神六针通过 NVAPI I²C 读取。\n\n"
+                  L"NVIDIA 显存温度优先按 PCI 地址匹配 NVAPI 物理显卡。无可用读数时尝试 AIDA64，多卡需唯一型号。悬停显存温度可看来源。\n\n"
+                  L"NVIDIA 驱动提供 NVML、GPM 和 NVAPI。光追等 6 项还需 CUPTI 及配套库，按 F1 查看安装方法。其他显卡使用 WDDM。夜神六针通过 NVAPI I²C 读取。\n\n"
                   L"将鼠标移到横线、空图表或受限读数上，可查看该项的来源和设置方法。";
             showModalBox(info.c_str(),L"数据来源",MB_OK|MB_ICONINFORMATION);break;
         }
@@ -3816,7 +3824,9 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int) {
 #endif
     try {
 #ifdef SCOPE_VERIFY
-        if(argc>=3) {
+        if(args&&argc==3&&!wcscmp(args[1],L"--verify-vram")) {
+            result=verifyVram(args[2]);
+        } else if(argc>=3) {
             App app(true);
             auto level=argc>=4?SensorMode(std::clamp(_wtoi(args[3]),0,int(SensorMode::Paced))):SensorMode::Full;
             if(app.create(instance))result=verify(app,args[1],std::clamp(_wtoi(args[2]),3,900),level);

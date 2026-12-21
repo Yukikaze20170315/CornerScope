@@ -9,7 +9,7 @@ A native Windows x64 desktop performance monitor and lightweight task manager th
 
 [**Download the Windows x64 build (v4.0.0)**](https://github.com/Yukikaze20170315/CornerScope/releases/download/v4.0.0/CornerScope-4.0.0-win-x64.zip) · [Source ZIP](https://github.com/Yukikaze20170315/CornerScope/releases/download/v4.0.0/CornerScope-4.0.0-source.zip) · [Release notes and checksums](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v4.0.0)
 
-**In development for 4.1** · Hover over a dash, empty chart or limited reading to see the cause, data source and setup steps. CPU, DIMM and drive temperatures use AIDA64. The downloads above and screenshots below show the 4.0.0 release.
+**In development for 4.1** · Hover over a dash, empty chart or limited reading to see the cause, data source and setup steps. Each GPU header shows core and VRAM temperatures side by side. On compatible RTX 50 cards, NVAPI supplies the VRAM reading directly. The downloads above and screenshots below show the 4.0.0 release.
 
 **Dark mode · Dual GPUs**　The RTX 5090 and RTX 5060 Ti each have their own engine charts on the same timeline.
 
@@ -40,7 +40,7 @@ A native Windows x64 desktop performance monitor and lightweight task manager th
 1. Download the **Windows x64** ZIP above, extract the entire folder and run `CornerScope.exe`. No build tools are required. The UI is in Simplified Chinese; the [English guide](docs/guide.md) maps every tab and menu.
 2. Switch between **总览** (Overview), **进程** (Processes) and **启动** (Startup) from the top-left bar, or click any device in the left sidebar. Right-click anywhere for refresh rate, history length, GPU sampling mode, theme, 16-pin protection settings, and optional startup/elevation controls. Press **Esc** for the overview.
 3. For the six extra NVIDIA CUPTI counters (RT, FMA, shaders, DRAM activity), use an existing CUDA 13.5 (or 13.2) installation or run **`Setup-NVIDIA.cmd`** once to fetch and SHA-256-verify the official 17.6 MB NVIDIA CUPTI 13.5.76 archive (`nvperf_host.dll`). Keeping CUPTI active disables some GPU clock gating (~40–80 W higher board power on the reference RTX 5090); switch to **轻量常开 (Light / NVML GPM)** for 19 GPU metrics without an active CUPTI session.
-4. For CPU, DIMM, drive or VRAM temperatures, run [AIDA64](https://www.aida64.com/downloads). Select **File → Preferences → Hardware Monitoring → External Applications → Enable shared memory**, select the sensors and click **Apply**. [Data sources and troubleshooting](docs/guide.md#missing-readings-and-data-sources)
+4. For CPU, DIMM and drive temperatures or optional VRAM fallback, run [AIDA64](https://www.aida64.com/downloads). Select **File → Preferences → Hardware Monitoring → External Applications → Enable shared memory**, select the sensors and click **Apply**. [Data sources and troubleshooting](docs/guide.md#missing-readings-and-data-sources)
 
 ## 4.0.0 performance on the reference PC
 

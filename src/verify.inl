@@ -7,6 +7,56 @@ static GpuInfo verifyCard(unsigned id) {
     sprintf_s(g.nvmlUuid.data(),g.nvmlUuid.size(),"TEST-GPU-%u",id);
     return g;
 }
+// Test the shipping device discovery and sampling path without opening a
+// window, starting CUPTI or taking ownership of an ETW session.
+static int verifyVram(const wstring& dir) {
+    if(!std::filesystem::create_directories(dir))return 10;
+    std::ofstream out(std::filesystem::path(dir)/L"vram.txt",std::ios::binary);
+    if(!out)return 11;
+    Reader reader;
+    const auto& hw=reader.hardware();
+    int tested=0,failures=0;
+    auto native=[](VramSource source){
+        return source==VramSource::Nvapi||source==VramSource::Blackwell;
+    };
+    Display d;d.hw=hw;
+    View view;view.logicalH=1120.f;
+    auto idle=reader.sample(false,SensorMode::Windows,500,false,0,view.gpuRequests(d,false).vram);
+    for(const auto& g:idle.gpus)if(native(g.memSource))++failures;
+    auto visible=view.gpuRequests(d);
+    auto overview=reader.sample(false,SensorMode::Windows,500,false,visible.counters,visible.vram);
+    for(size_t i=0;i<hw.gpus.size();i++) {
+        if(!hw.gpus[i].isNvidia||hw.gpus[i].kind==GpuKind::Npu||!(visible.vram&(1u<<i)))continue;
+        const auto& gpu=overview.gpus.at(i);
+        out<<"overview "<<utf8(hw.gpus[i].shortLabel)<<" core="<<gpu.temp<<" memory="<<gpu.memTemp<<"\n";
+        if(!native(gpu.memSource)||!vram::plausible(gpu.memTemp))++failures;
+        ++tested;
+    }
+    for(size_t i=0;i<hw.gpus.size();++i){
+        const auto& info=hw.gpus[i];
+        if(!info.isNvidia||info.kind==GpuKind::Npu)continue;
+        view.page=Page::Gpu;view.activeGpu=int(i);
+        out<<utf8(info.shortLabel)<<" "<<utf8(info.name)<<" bus="<<info.pciBus<<" slot="<<info.pciDev<<"\n";
+        for(int j=0;j<4;++j){
+            Sleep(500);
+            auto s=reader.sample(false,SensorMode::Windows,500,false,1u<<i,view.gpuRequests(d).vram);
+            if(s.gpus.size()!=hw.gpus.size()){++failures;break;}
+            const auto& g=s.gpus[i];
+            out<<"core="<<g.temp<<" memory="<<g.memTemp<<" provider="
+               <<(g.memSource==VramSource::Blackwell?"NVAPI-GB20x":
+                  g.memSource==VramSource::Nvapi?"NVAPI-standard":
+                  g.memSource==VramSource::Aida64?"AIDA64":"unavailable")<<"\n";
+            if(!native(g.memSource)||!vram::plausible(g.memTemp))++failures;
+            for(size_t other=0;other<s.gpus.size();++other)
+                if(other!=i&&native(s.gpus[other].memSource))++failures;
+            ++tested;
+        }
+    }
+    if(!tested||verifyPowerCalls().calls)++failures;
+    out<<"readings="<<tested<<" failures="<<failures<<"\n";
+    return failures?1:0;
+}
+
 int verify(App& app,const wstring& dir,int seconds,SensorMode profile) {
     struct SyncEvents {
         HANDLE entered=CreateEventW(nullptr,TRUE,FALSE,nullptr);
@@ -44,6 +94,87 @@ int verify(App& app,const wstring& dir,int seconds,SensorMode profile) {
         {std::ofstream out(std::filesystem::path(broken),std::ios::binary);out.write("\xFF\xC0\x81",3);}
         test(pin_log::read(broken).empty()&&!pin_log::acknowledge(broken,L"",IDOK)&&
              GetFileAttributesW(broken.c_str())!=INVALID_FILE_ATTRIBUTES,"malformed diagnostic rejected without file loss");
+    }
+    {
+        auto a=verifyCard(1),b=verifyCard(3);
+        a.name=L"NVIDIA GeForce RTX 5090";b.name=L"NVIDIA GeForce RTX 5060 Ti";
+        b.deviceId=0x2D04;b.subsysId=0x205F1771;
+        vector<vram::Pci> adapters={vram::windowsAddress(a),vram::windowsAddress(b)};
+        int rawA=56*256,rawB=36*256;
+        vector<vram::Physical> reverse={{adapters[1],&rawB},{adapters[0],&rawA}};
+        test(vram::resolve(adapters,0,reverse)==&rawA&&vram::resolve(adapters,1,reverse)==&rawB,
+             "VRAM binds by PCI with reversed enumeration and a non-ASUS secondary card");
+        auto twice=reverse;twice.push_back(reverse[1]);
+        auto duplicate=adapters;duplicate.push_back(adapters[1]);
+        test(!vram::resolve(adapters,0,twice)&&!vram::resolve(duplicate,1,reverse),
+             "VRAM rejects duplicate addresses on either side");
+        auto same=adapters;same[1]=same[0];same[1].slot=2;
+        auto sameBus=reverse;sameBus[0].pci=same[1];
+        test(vram::resolve(same,1,sameBus)==&rawB&&vram::resolve(same,0,sameBus)==&rawA,
+             "identical models sharing a bus still require the correct slot");
+        auto different=adapters;different[1].subsystem^=0x10000;
+        test(!vram::resolve(different,1,reverse),"VRAM refuses a different board subsystem");
+        different[1]=adapters[1];different[1].device++;
+        test(!vram::resolve(different,1,reverse),"VRAM refuses device ID mismatch");
+        a.pciKnown=false;b.kind=GpuKind::Npu;
+        test(!vram::windowsAddress(a).valid&&!vram::windowsAddress(b).valid,"missing PCI or NPU cannot take a physical GPU handle");
+        vram::Api api;
+        api.standard=[](void*,uint32_t,vram::Standard* t){
+            t->count=1;t->sensors[0].target=1;t->sensors[0].current=49;return 0;
+        };
+        api.architecture=[](void*,vram::Architecture* t){t->family=0x1b0;return 0;};
+        api.channels=[](void* h,vram::Channels* t){
+            if(t->mask!=4||t->version!=0x200a8)return -1;
+            t->temperatures[0]=0xff00;t->temperatures[1]=49*256;
+            t->temperatures[2]=*static_cast<int*>(h);return 0;
+        };
+        vram::Reader x,y;
+        x.bind(api,vram::resolve(adapters,0,reverse),a.name);
+        y.bind(api,vram::resolve(adapters,1,reverse),b.name);
+        Sample pair;pair.gpus.resize(2);
+        x.sample(api,pair.gpus[0]);y.sample(api,pair.gpus[1]);
+        test(pair.gpus[0].memTemp==56&&pair.gpus[1].memTemp==36&&
+             pair.gpus[1].memSource==VramSource::Blackwell,"VRAM uses only the GB20x memory channel, not core or hotspot");
+        Hardware hw;a.pciKnown=true;b.kind=GpuKind::Discrete;hw.gpus={a,b};
+        verifyParseAidaXml(pair,hw,"<id>TGPU1MEM</id><label>NVIDIA GeForce RTX 5090</label><value>99</value>"
+                              "<id>TGPU2MEM</id><label>GPU2 Memory</label><value>88</value>");
+        test(pair.gpus[0].memTemp==56&&pair.gpus[1].memTemp==36,"AIDA64 cannot override native VRAM values");
+        bool reject=true;
+        for(int invalid:{0,-256,0xff00,INT32_MAX,150*256}){
+            rawB=invalid;GpuData g;y.sample(api,g);reject&=!good(g.memTemp)&&g.memSource==VramSource::Failed;
+        }
+        test(reject,"invalid or sentinel VRAM readings do not become temperatures");
+        rawB=37*256+128;GpuData restored;y.sample(api,restored);
+        test(restored.memTemp==37.5,"transient VRAM failures recover on the next valid Q8.8 result");
+        api.channels=[](void*,vram::Channels* t){t->temperatures[2]=40*256;return -1;};
+        Sample fallback;fallback.gpus.resize(2);y.sample(api,fallback.gpus[1]);
+        verifyParseAidaXml(fallback,hw,"<id>TGPU1MEM</id><label>NVIDIA GeForce RTX 5060 Ti</label><value>42</value>");
+        test(fallback.gpus[1].memTemp==42&&fallback.gpus[1].memSource==VramSource::Aida64&&
+            !good(fallback.gpus[0].memTemp),"failed driver read permits only the correctly identified AIDA64 fallback");
+        api.architecture=[](void*,vram::Architecture* t){t->family=0x190;return 0;};
+        x.bind(api,&rawA,a.name);GpuData other;x.sample(api,other);
+        test(!good(other.memTemp)&&other.memSource==VramSource::Unsupported,"unknown channel layout never borrows GB20x channel 2");
+        api.standard=[](void*,uint32_t,vram::Standard* t){
+            t->count=2;t->sensors[0].target=1;t->sensors[0].current=45;
+            t->sensors[1].target=2;t->sensors[1].current=63;return 0;
+        };
+        x.bind(api,&rawA,a.name);x.sample(api,other);
+        test(other.memTemp==63&&other.memSource==VramSource::Nvapi,"standard thermal query requires an explicit memory target");
+        Display frame;frame.hw=hw;View view;
+        test(view.gpuRequests(frame).vram==1,"compact overview queries only the visible GPU");
+        view.logicalH=1120;
+        test(view.gpuRequests(frame).vram==3,"expanded overview queries both visible GPUs");
+        view.logicalH=620;view.overviewGpus={1,0};view.bridge=true;
+        auto masks=view.gpuRequests(frame);
+        test(masks.vram==2&&masks.counters==3,"bridge does not cause hidden VRAM queries when GPUs are reordered");
+        view.page=Page::Gpu;view.activeGpu=1;
+        test(view.gpuRequests(frame).vram==2&&!view.gpuRequests(frame,false).vram,
+             "GPU detail selects one board, covered or minimized view suspends VRAM queries");
+        view.gpuGrid=true;bool off=!view.gpuRequests(frame).vram;
+        for(auto p:{Page::Cpu,Page::Ram,Page::Disk,Page::Net,Page::Processes,Page::Startup}){
+            view.page=p;off&=!view.gpuRequests(frame).vram;
+        }
+        test(off,"VRAM queries stop when no temperature label is visible");
     }
     {
         Hardware hw;
@@ -275,8 +406,25 @@ int verify(App& app,const wstring& dir,int seconds,SensorMode profile) {
         auto unmatched=hover(Page::Gpu,1002,552,L"不能唯一",L"tip-unassigned");
         test(unmatched.action.find(L"允许共享内存")==wstring::npos,"unassigned multi-GPU sensor does not ask to enable sharing");
         last.unassignedVramT=false;
-        g.watts=NA;hover(Page::Home,1050,layout.gpus[0].y,L"板卡功耗");g.watts=158;
-        g.temp=NA;hover(Page::Home,1094,layout.gpus[0].y,L"核心温度");g.temp=51;
+        g.watts=NA;
+        hover(Page::Home,1094-c.textWidth(L"　核心 51°C　显存 —",17,Number),layout.gpus[0].y,L"板卡功耗");
+        g.watts=158;g.temp=NA;
+        hover(Page::Home,1094-c.textWidth(L"　显存 —",17,Number),layout.gpus[0].y,L"核心温度");g.temp=51;
+        hover(Page::Home,1094,layout.gpus[0].y,L"显存温度");
+        g.memTemp=56;g.memSource=VramSource::Blackwell;
+        auto& secondGpu=last.gpus[1];
+        secondGpu.temp=26;secondGpu.memTemp=36;secondGpu.memSource=VramSource::Blackwell;
+        for(int scale:Widths) {
+            width=scale;height=1120;
+            for(bool dark:{false,true}){
+                v.darkTheme=dark;
+                hover(Page::Home,-1,-1,nullptr,scale==896&&dark?L"vram-small":nullptr);
+                test(c.clipped.empty(),"both GPU temperature headers fit at this width and theme");
+            }
+        }
+        width=1120;height=620;v.darkTheme=false;
+        hover(Page::Home,1094,layout.gpus[0].y,nullptr,L"vram-source");
+        g.memTemp=NA;g.memSource=VramSource::None;
         g.pins={};hover(Page::Home,585,layout.gpus[0].y+24,L"NVAPI");
         g.pins=last.gpu.pins;g.pins.trustedNative=false;g.pins.volts.fill(NA);
         hover(Page::Home,585,layout.gpus[0].y+24,L"电压");
@@ -1100,7 +1248,7 @@ int verify(App& app,const wstring& dir,int seconds,SensorMode profile) {
         }
         // M04：切到 NPU/核显详情页时，activeGpuMask 仅含该非 N 卡，不含 N 卡位
         mv.page=Page::Gpu;mv.activeGpu=3;mv.bridge=false;
-        test(mv.activeGpuMask(multi)==(1u<<3),"M04 non-NVIDIA GPU detail page produces zero NVIDIA bits");
+        test(mv.gpuRequests(multi).counters==(1u<<3),"M04 non-NVIDIA GPU detail page produces zero NVIDIA bits");
         mv.gpuGrid=false;
         auto first=detailGpuRect(0,mv.logicalH),second=detailGpuRect(1,mv.logicalH);
         test(mv.fixedGpuSlot(multi.hw,0)&&mv.hit(first.x+8,first.y+6,multi)==None&&

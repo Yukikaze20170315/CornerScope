@@ -48,6 +48,14 @@
 
 将鼠标移到横线、空图表、图名或受限的表格单元格上，查看原因、来源和操作。正常的 0% 表示本次采样没有活动。启动或恢复后的第一帧可能只有一个样本，速率需要前后两次读数。右键「数据来源」可查看当前 CPU 温度来源。
 
+### NVIDIA 驱动和显存温度
+
+正常安装支持该显卡的 Game Ready 或 Studio 驱动后，通常已有 [NVML](https://docs.nvidia.com/deploy/nvml-api/620/nvml-api-reference.html)、[NVAPI](https://forums.developer.nvidia.com/t/getting-started-with-nvapi-c/286078) 和 [CUDA 驱动接口](https://developer.nvidia.com/cuda/faq)。[GPM](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlGpmFunctions.html) 是 NVML 的一组接口，能读取哪些指标取决于设备、驱动和权限。光追、FMA、三项着色器和 DRAM 活跃度另需 [CUPTI](https://docs.nvidia.com/cupti/index.html) 及配套库。使用成品无需安装整套 CUDA Toolkit。缺少配套库时，在发行包内运行一次 `Setup-NVIDIA.cmd`，按提示确认后重新启动程序。若提示无法加载配套库，再检查 [Microsoft Visual C++ x64 运行库](https://aka.ms/vs/17/release/vc_redist.x64.exe)。
+
+总览每张 GPU 的标题栏分别显示「核心」和「显存」。在总览或 GPU 详情页悬停显存温度即可查看数据来源和可用的 PCI 地址。程序按当前刷新间隔读取正在显示该数值的显卡，不调用 `nvidia-smi`。
+
+显存温度优先采用 [NVAPI 标注的显存传感器](https://docs.nvidia.com/nvapi/group__gputhermal.html)。已核对架构的 GeForce RTX 50 系另可使用驱动扩展通道，当前在 RTX 5090 和 RTX 5060 Ti 实测通过。扩展通道没有公开的兼容性保证。若没有有效驱动读数，程序再尝试 AIDA64 的显存温度。多卡时若 AIDA64 只提供编号，无法唯一匹配的读数显示横线。
+
 ### AIDA64 温度设置
 
 1. 启动另行安装和授权的 [AIDA64](https://www.aida64.com/downloads)。先在「计算机 → 传感器」确认所需温度有数值。
@@ -59,7 +67,7 @@
 | CPU、CCD | AIDA64 共享内存。先读 TCPU，再读 TCPUDIO。CCD 1 和 2 分别使用 TCCD1、TCCD2。单 CCD 处理器可能只有一组值。 |
 | 内存条 | AIDA64 的 TDIMMTS1 至 TDIMMTS4。左栏显示可用读数的最高温度，内存详情页分条显示。内存型号和速率来自 SMBIOS。 |
 | 磁盘 | AIDA64 的 THDD 主温度按硬盘型号匹配。多盘同名或只有次级温度时保留横线。活动时间、读写量和盘符由 Windows 提供。 |
-| 显卡温度、功耗、频率 | NVIDIA 优先读取 NVML。其他显卡按驱动能力读取 WDDM。显存温度和缺失的板卡数据可由 AIDA64 提供。多卡时需要唯一型号，不能只凭 GPU 序号匹配。 |
+| 显卡温度、功耗、频率 | NVIDIA 的核心温度、功耗和频率优先读取 NVML，显存温度优先读取 NVAPI。其他显卡尝试 WDDM。AIDA64 可补充缺项，多卡时须有唯一型号。 |
 | CPU 封装和总功耗 | 有数字电源读数时优先采用。否则合计可用的 CPU 封装与显卡功耗。封装功耗先读 AIDA64，再尝试 Windows EMI。缺项时悬停核对组成。合计不包含所有外设和电源损耗。 |
 | 系统、网络、进程和启动 | Windows 内核、存储驱动、IP Helper、性能计数器和 ETW 提供统计。启动项来自 Run、启动文件夹和应用清单。没有进程 ETW 数据时，磁盘列显示进程 I/O 合计，网络列留空。 |
 | 图形引擎、显存与 NPU | Windows DXCore、WDDM、D3DKMT 和性能计数器。进程专用显存列仅统计独显本地物理显存。 |
@@ -110,6 +118,7 @@
 | 文件 | 作用 / 换电脑时重点适配位置 |
 |---|---|
 | [sensors.cpp](../src/sensors.cpp) 与 [cpu_thermal.h](../src/cpu_thermal.h) | 设备发现、温度、功耗、NVIDIA 显卡与夜神 16Pin 读数 |
+| [vram_thermal.h](../src/vram_thermal.h) | 按 PCI 地址绑定物理显卡、检查架构和传感器、验证显存温度 |
 | [readout_help.h](../src/readout_help.h) | 根据采样状态解释读数缺失原因、来源和设置 |
 | [counters.cpp](../src/counters.cpp) | 多卡隔离 NVML GPM 与持久 CUPTI 13.5.76 / 13.2.75 子进程及 Job Object 生命周期 |
 | [procmgr.h](../src/procmgr.h) 与 [procmgr.cpp](../src/procmgr.cpp) | 进程三类分组、独显物理 VRAM 解析、按需内核 ETW、PE 图标缓存与安全结束/桌面 Shell 恢复 |

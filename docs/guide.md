@@ -45,6 +45,16 @@ Preferences are saved on normal exit in `%LOCALAPPDATA%\CornerScope\view.ini`. H
 
 In 4.1, hover over a dash, empty chart, chart title or limited table cell to see the cause, provider and next step. A valid 0% means no activity was measured. Rates need two samples after startup or a pause. Right-click **数据来源** to see the active CPU sensor. The 4.0.0 download predates these tooltips.
 
+### NVIDIA drivers and VRAM temperature
+
+A standard Game Ready or Studio installation for a supported GPU normally includes [NVML](https://docs.nvidia.com/deploy/nvml-api/620/nvml-api-reference.html), [NVAPI](https://forums.developer.nvidia.com/t/getting-started-with-nvapi-c/286078) and the [CUDA driver API](https://developer.nvidia.com/cuda/faq). [GPM](https://docs.nvidia.com/deploy/nvml-api/latest/api/group__nvmlGpmFunctions.html) is part of NVML. Device support, driver version and permissions determine which readings are available. RT, FMA, three shader stages and DRAM activity require [CUPTI](https://docs.nvidia.com/cupti/index.html) and its companion library. The prebuilt app can use the release setup script instead of a full CUDA Toolkit installation.
+
+The overview shows **核心** (core) and **显存** (memory) separately for each GPU. Hover over the memory temperature in the overview or GPU details for its source and PCI address when available. The reader polls only the cards displaying that value, at the selected refresh interval. It never launches `nvidia-smi`.
+
+CornerScope looks for an [explicit NVAPI memory sensor](https://docs.nvidia.com/nvapi/group__gputhermal.html) first. On GeForce RTX 50 cards with a confirmed GB20x architecture, a driver-specific channel is also available. This extension was tested on the RTX 5090 and RTX 5060 Ti. Its interface can change between drivers. AIDA64 can supply a missing value when the adapter is unambiguous. With multiple GPUs, numeric labels alone cannot identify the board.
+
+### AIDA64 temperature setup
+
 1. Run [AIDA64](https://www.aida64.com/downloads) separately in the same Windows sign-in session. Open **Computer → Sensor** and check which temperatures are available.
 2. In **File → Preferences → Hardware Monitoring → External Applications**, select **Enable shared memory** and the temperature items for the CPU, CCDs, DIMMs, drives or GPU memory. Click **Apply**. See [AIDA64’s shared-memory guide](https://www.aida64.com/user-manual/hardware-monitoring/external-applications).
 3. Leave AIDA64 running. CornerScope reads its shared table each sampling cycle. No SensorPanel import is required. For access errors, check the privileges of both applications. If a sensor is absent in AIDA64 itself, enabling sharing cannot supply it.
@@ -54,7 +64,7 @@ In 4.1, hover over a dash, empty chart, chart title or limited table cell to see
 | CPU and CCD temperatures | AIDA64 supplies `TCPU`, then `TCPUDIO` if needed, and `TCCD1` / `TCCD2`. A single-CCD processor may only expose one value. |
 | Memory | The sidebar shows the highest valid AIDA64 `TDIMMTS1`–`TDIMMTS4` reading. The memory page shows individual modules. SMBIOS supplies model and speed. |
 | Storage | AIDA64 `THDD` primary temperatures require an unambiguous model match. A secondary sensor cannot replace a primary reading. Windows supplies drive letters, activity and throughput. |
-| GPU sensors | NVML is the primary source for NVIDIA core temperature, power and clocks. Other devices use WDDM where available. AIDA64 can supply VRAM temperature and missing card data. Multiple cards require unique model labels. |
+| GPU sensors | NVIDIA core temperature, power and clocks use NVML. VRAM temperature uses NVAPI. Other GPUs use WDDM where available. AIDA64 can supply missing values on a single GPU or with a unique model match. |
 | Power | Digital PSU telemetry takes precedence. Otherwise the estimate uses available CPU package and discrete GPU readings. AIDA64 supplies package power with Windows EMI as fallback. Hover for the components included. Peripherals and conversion losses are outside this sum. |
 | Windows and processes | Windows kernel statistics, device drivers, IP Helper and performance counters provide system readings. Without kernel ETW, the disk column shows total process I/O and network rates are unavailable. Startup data comes from Run entries, Startup folders and app manifests. |
 | GPU engines, memory and NPUs | Windows DXCore, WDDM, D3DKMT and performance counters. The process VRAM column covers local physical memory on confirmed discrete cards. |
@@ -107,6 +117,7 @@ Pass `-BuildVerify` to build the isolated verifier (compiled without OS shutdown
 | File | Role / What to adapt for another PC |
 |---|---|
 | [sensors.cpp](../src/sensors.cpp) and [cpu_thermal.h](../src/cpu_thermal.h) | Device discovery, AIDA64 temperatures, power, NVIDIA sensors and ROG Astral 16-pin readings |
+| [vram_thermal.h](../src/vram_thermal.h) | PCI binding, architecture checks and VRAM sensor validation |
 | [readout_help.h](../src/readout_help.h) | Explanations and setup instructions for unavailable readings |
 | [counters.cpp](../src/counters.cpp) | Per-card NVML GPM and persistent CUPTI 13.5.76 / 13.2.75 worker process and Job Object lifecycle. |
 | [procmgr.h](../src/procmgr.h) & [procmgr.cpp](../src/procmgr.cpp) | Process grouping, dedicated discrete VRAM parser, on-demand kernel ETW disk/net tracker, PE icon cache and safe End Task / Shell recovery. |

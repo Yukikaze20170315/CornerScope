@@ -257,9 +257,11 @@ enum class CounterIssue : uint8_t {
 using GpmIssues=array<CounterIssue,GpmCount>;
 enum class AidaState : uint8_t { Missing, Denied, Unreadable, Empty, NoValues, Ready };
 
+enum class VramSource : uint8_t { None, Pending, Unmatched, Unsupported, Failed, Nvapi, Blackwell, Aida64 };
 struct GpuData {
     double load=NA, clock=NA, watts=NA, temp=NA, memTemp=NA, memory=NA, copy=NA, graphics=NA;
     double compute=NA, shared=NA;
+    VramSource memSource=VramSource::None;
     unsigned gen=0, width=0;
     array<double,3> enc{NA,NA,NA};
     array<double,2> dec{NA,NA};
@@ -368,7 +370,7 @@ struct Reader {
     std::unique_ptr<Impl> p;
     Reader();
     ~Reader();
-    Sample sample(bool needApps, SensorMode mode, int intervalMs, bool onlyEngines=false, uint32_t gpuActiveMask=1u);
+    Sample sample(bool needApps, SensorMode mode, int intervalMs, bool onlyEngines=false, uint32_t gpuActiveMask=1u, uint32_t vramMask=0u);
     void rest();
     void endDeep();
     bool throttleGpuPower(int gpuIndex,const GpuIdentity& expected,uint64_t generation,

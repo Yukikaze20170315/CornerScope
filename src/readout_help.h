@@ -58,18 +58,30 @@ inline ReadoutTip package(const Sample& s) {
     tip.reason=L"Windows EMI 暂无有效功耗。"+tip.reason;
     return tip;
 }
-inline ReadoutTip graphicsSensor(const Sample& s,const GpuInfo* gpu,bool watts,bool memory=false) {
+inline ReadoutTip graphicsSensor(const Sample& s,const GpuInfo* gpu,bool watts,bool memory=false,VramSource source=VramSource::None) {
     auto title=memory?L"显存温度":watts?L"板卡功耗":L"GPU 核心温度";
     if(gpu&&gpu->kind==GpuKind::Npu)
         return {title,L"此 NPU 没有独立的这项遥测。",L"Windows MCDM / WDDM",
                 L"查看 NPU 计算引擎和共享内存。AIDA64 的显卡读数不会分配给 NPU。"};
+    const bool nativeMemory=memory&&gpu&&gpu->isNvidia;
+    if(nativeMemory&&source==VramSource::Pending)
+        return {title,L"等待这张显卡的首个显存温度样本。",L"NVIDIA NVAPI / AIDA64",
+                L"等到下次刷新即可。读取显存温度无需 CUPTI。"};
     if(memory?s.unassignedVramT:watts?s.unassignedGpuW:s.unassignedGpuT)
         return {title,L"已收到同类数据，但多卡标签不能唯一对应到这张卡。",
-                memory?L"AIDA64 · TGPU…MEM":watts?L"驱动 / AIDA64 · PGPU…":L"驱动 / AIDA64 · TGPU…",
-                L"共享已开启。请在 AIDA64「计算机 → 传感器」核对完整型号。只有 GPU 序号时无法可靠匹配，无需重复开启共享。"};
+                memory?(nativeMemory?L"NVIDIA NVAPI / AIDA64 · TGPU…MEM":L"AIDA64 · TGPU…MEM"):watts?L"驱动 / AIDA64 · PGPU…":L"驱动 / AIDA64 · TGPU…",
+                nativeMemory?L"此卡没有可验证的 NVAPI 温度。请核对显卡驱动与 AIDA64 传感器型号，仅凭 GPU 序号无法匹配。":
+                             L"请在 AIDA64「计算机 → 传感器」核对完整型号。仅凭 GPU 序号无法匹配。"};
     auto t=aida(s,title,memory?L"TGPU…MEM":watts?L"PGPU…":L"TGPU…",
                 memory?L"GPU 显存温度":watts?L"GPU 功耗":L"GPU 温度",
                 L"未收到此卡的有效值。多卡时仅接受型号唯一匹配的读数。");
+    if(nativeMemory) {
+        const wchar_t* reason=source==VramSource::Unmatched?L"无法唯一核对 PCI 地址。":
+            source==VramSource::Failed?L"驱动未返回有效的显存温度。":L"驱动或此卡未提供可用的显存温度。";
+        t.reason=reason+t.reason;
+        t.source=L"NVIDIA NVAPI / "+t.source;
+        t.action=L"核对 NVIDIA 驱动。备用读数可按下列方式开启。\n"+t.action;
+    }
     if(!memory&&gpu&&(gpu->isNvidia||!watts)){
         const bool nv=gpu->isNvidia;
         t.source=(nv?L"NVIDIA NVML / ":L"Windows WDDM / ")+t.source;
