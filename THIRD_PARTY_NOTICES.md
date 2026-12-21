@@ -97,10 +97,10 @@ the above Disclaimer and U.S. Government End Users Notice.
 
 The maintainer supplied `assets/author.jpg` as their profile image. It is displayed for identification. The AAL covering CornerScope's original code does not grant separate rights to the underlying artwork.
 
-## AIDA64 and MSI Afterburner
+## AIDA64
 
-AIDA64 is a product of FinalWire Ltd., and MSI Afterburner is a product of Micro-Star International Co., Ltd. Both are optional, separately obtained external tools. CornerScope only reads their local shared-memory interfaces (`AIDA64_SensorValues` and `MAHMSharedMemory`) in read-only mode when already running; no AIDA64 or MSI Afterburner executable, library, license, key or user configuration is distributed here. The SPZIP files are original SensorPanel layouts for this particular machine. Neither NVIDIA, FinalWire, MSI nor ASUS sponsors or endorses CornerScope.
+AIDA64 is an optional, separately licensed product of FinalWire Ltd. CornerScope reads the local `AIDA64_SensorValues` table when enabled. The optional enhanced SensorPanel output uses AIDA64 import slots. This project does not distribute the AIDA64 program, libraries, license or user settings. The SPZIP files are original layouts. NVIDIA, FinalWire and ASUS do not sponsor or endorse CornerScope.
 
 ## 中文说明
 
-AAL 只覆盖本项目有权许可的原创内容。维护者提供的头像用于标识作者，代码许可不另行授予该图像的美术作品权利。Windows 发行包内的 CUPTI 主库仅供 CornerScope 使用，遵循随附的 NVIDIA 条款。可选工具从 NVIDIA 官方下载配套组件。AIDA64 与 MSI Afterburner 均为独立外部软件，本程序仅在其运行时只读访问本地共享内存，不打包或分发其程序、授权或配置；SPZIP 为原创布局。引用硬件与软件名称仅为说明适用条件。
+AAL 只覆盖本项目有权许可的原创内容。维护者提供的头像用于标识作者，代码许可不另行授予该图像的美术作品权利。Windows 发行包内的 CUPTI 主库仅供 CornerScope 使用，遵循随附的 NVIDIA 条款。可选工具从 NVIDIA 官方下载配套组件。AIDA64 为单独授权的软件，程序只读访问其传感器共享内存。可选增强模板使用 AIDA64 的导入槽。发行包不含 AIDA64 程序、授权或配置。SPZIP 为原创布局。引用硬件与软件名称仅为说明适用条件。

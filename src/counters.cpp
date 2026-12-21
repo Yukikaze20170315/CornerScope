@@ -101,6 +101,8 @@ struct PmWorker::Channel {
         ULONGLONG gpmAt, detailAt;
         GpmReadings gpm;
         PmReadings pm;
+        GpmIssues gpmIssues;
+        CounterIssue pmIssue;
         wchar_t state[128];
     };
     volatile LONG active, serial, intervalMs, level, activeMask;
@@ -108,21 +110,35 @@ struct PmWorker::Channel {
     int slotCount;
     HANDLE wake;
     Slot slots[MaxNvGpus];
-    void publishSlot(int idx,const wchar_t* status,const GpmReadings& fast,ULONGLONG ft,const PmReadings& deep,ULONGLONG dt) {
+    void publishSlot(int idx,const wchar_t* status,const GpmReadings& fast,ULONGLONG ft,const PmReadings& deep,ULONGLONG dt,
+                     const GpmIssues& gpmIssues={},CounterIssue pmIssue=CounterIssue::None) {
         if(idx<0||idx>=int(MaxNvGpus))return;
         InterlockedIncrement(&serial);
         auto& s=slots[idx];
         s.gpm=fast;s.pm=deep;s.gpmAt=ft;s.detailAt=dt;
+        s.gpmIssues=gpmIssues;s.pmIssue=pmIssue;
         wcsncpy_s(s.state,status,_TRUNCATE);
         InterlockedIncrement(&serial);
     }
 };
 
 namespace {
-struct PmError { wstring msg; bool buffer=false; };
+struct PmError {
+    wstring msg;
+    CounterIssue issue=CounterIssue::Unavailable;
+    bool buffer() const {return issue==CounterIssue::Buffer;}
+};
+CounterIssue nvIssue(nvmlReturn_t value) {
+    switch(value) {
+    case NVML_ERROR_NO_PERMISSION:return CounterIssue::Permission;
+    case NVML_ERROR_NOT_SUPPORTED:return CounterIssue::Unsupported;
+    case NVML_ERROR_DRIVER_NOT_LOADED:return CounterIssue::Driver;
+    default:return CounterIssue::Unavailable;
+    }
+}
 template<class T> T getFunc(HMODULE lib,const char* key) {
     auto f=GetProcAddress(lib,key);
-    if(!f)throw PmError{L"CUDA 接口不兼容"};
+    if(!f)throw PmError{L"CUDA 接口不兼容",CounterIssue::Driver};
     return reinterpret_cast<T>(f);
 }
 
@@ -134,7 +150,14 @@ struct MultiGpm {
         nvmlGpmMetricsGet_t metrics{};
         char pciBusId[64]{};
         bool ready=false;
+        GpmIssues issues{};
         ULONGLONG previousMs=0;
+        Card(){issues.fill(CounterIssue::Driver);}
+        bool check(nvmlReturn_t result) {
+            if(result==NVML_SUCCESS)return true;
+            issues.fill(nvIssue(result));
+            return false;
+        }
     };
     HMODULE library=nullptr;
     decltype(&nvmlGpmSampleGet) getSample=nullptr;
@@ -156,7 +179,12 @@ struct MultiGpm {
         getSample=reinterpret_cast<decltype(getSample)>(GetProcAddress(library,"nvmlGpmSampleGet"));
         evaluate=reinterpret_cast<decltype(evaluate)>(GetProcAddress(library,"nvmlGpmMetricsGet"));
         release=reinterpret_cast<decltype(release)>(GetProcAddress(library,"nvmlGpmSampleFree"));
-        if(!init||!getDevice||!support||!alloc||!getSample||!evaluate||!shutdown||!release||init()!=NVML_SUCCESS)return false;
+        if(!init||!getDevice||!support||!alloc||!getSample||!evaluate||!shutdown||!release)return false;
+        auto result=init();
+        if(result!=NVML_SUCCESS){
+            for(auto& card:cards)card.check(result);
+            return false;
+        }
         initialized=true;
         constexpr unsigned int ids[]={NVML_GPM_METRIC_SM_UTIL,NVML_GPM_METRIC_SM_OCCUPANCY,NVML_GPM_METRIC_INTEGER_UTIL,
             NVML_GPM_METRIC_ANY_TENSOR_UTIL,NVML_GPM_METRIC_DRAM_BW_UTIL,NVML_GPM_METRIC_FP64_UTIL,NVML_GPM_METRIC_FP32_UTIL,
@@ -167,18 +195,20 @@ struct MultiGpm {
             int ni=nvmlIndices[s];
             if(ni<0)continue;
             auto& c=cards[s];
-            if(getDevice(unsigned(ni),&c.device)!=NVML_SUCCESS)continue;
+            if(!c.check(getDevice(unsigned(ni),&c.device)))continue;
             if(getPci) {
                 nvmlPciInfo_t pci{};
                 if(getPci(c.device,&pci)==NVML_SUCCESS)strncpy_s(c.pciBusId,pci.busId,_TRUNCATE);
             }
             nvmlGpmSupport_t cap{NVML_GPM_SUPPORT_VERSION};
-            if(support(c.device,&cap)!=NVML_SUCCESS||!cap.isSupportedDevice)continue;
-            if(alloc(&c.previous)!=NVML_SUCCESS||alloc(&c.current)!=NVML_SUCCESS)continue;
+            if(!c.check(support(c.device,&cap)))continue;
+            if(!cap.isSupportedDevice){c.issues.fill(CounterIssue::Unsupported);continue;}
+            if(!c.check(alloc(&c.previous))||!c.check(alloc(&c.current)))continue;
+            c.issues.fill(CounterIssue::Waiting);
             c.metrics.version=NVML_GPM_METRICS_GET_VERSION;
             c.metrics.numMetrics=GpmCount;
             for(size_t i=0;i<GpmCount;i++)c.metrics.metrics[i].metricId=ids[i];
-            if(getSample(c.device,c.previous)==NVML_SUCCESS)c.previousMs=GetTickCount64();
+            if(c.check(getSample(c.device,c.previous)))c.previousMs=GetTickCount64();
             c.ready=true;any=true;
         }
         return any;
@@ -187,16 +217,17 @@ struct MultiGpm {
         out.fill(NA);
         if(slot<0||slot>=int(MaxNvGpus)||!cards[slot].ready)return false;
         auto& c=cards[slot];
-        if(getSample(c.device,c.current)!=NVML_SUCCESS){c.previousMs=0;return false;}
+        if(!c.check(getSample(c.device,c.current))){c.previousMs=0;return false;}
+        c.issues.fill(CounterIssue::Waiting);
         auto now=GetTickCount64();
         bool valid=false;
         c.metrics.sample1=c.previous;c.metrics.sample2=c.current;
-        if(c.previousMs&&now-c.previousMs>100&&now-c.previousMs<9000&&evaluate(&c.metrics)==NVML_SUCCESS){
+        if(c.previousMs&&now-c.previousMs>100&&now-c.previousMs<9000&&c.check(evaluate(&c.metrics))){
             for(size_t j=0;j<GpmCount;j++){
                 const auto& r=c.metrics.metrics[j];
                 if(r.nvmlReturn==NVML_SUCCESS&&good(r.value)&&r.value<=101.){
-                    out[j]=percent(r.value);valid=true;
-                }
+                    out[j]=percent(r.value);valid=true;c.issues[j]=CounterIssue::None;
+                } else c.issues[j]=nvIssue(r.nvmlReturn);
             }
         }
         std::swap(c.previous,c.current);c.previousMs=now;
@@ -214,7 +245,7 @@ struct MultiGpm {
 
 #define PARAM(T,x) T##_Params x={T##_Params_STRUCT_SIZE}
 #define FN(n) auto n=getFunc<decltype(&::n)>(lib,#n)
-#define CALL(n,x) do { FN(n); check(n(&x)); } while(0)
+#define CALL(n,x) do { FN(n); checkCupti(n(&x)); } while(0)
 const char* metrics[]={
     "sm__cycles_active.avg.pct_of_peak_sustained_elapsed",
     "sm__pipe_fma_cycles_active_realtime.avg.pct_of_peak_sustained_elapsed",
@@ -226,6 +257,17 @@ const char* metrics[]={
     "dram__cycles_active.avg.pct_of_peak_sustained_elapsed"
 };
 static_assert(_countof(metrics)==PmCount);
+
+void checkCupti(CUptiResult r) {
+    if(r==CUPTI_SUCCESS)return;
+    if(r==CUPTI_ERROR_INSUFFICIENT_PRIVILEGES)
+        throw PmError{L"硬件计数器需管理员权限",CounterIssue::Permission};
+    if(r==CUPTI_ERROR_HARDWARE_BUSY)
+        throw PmError{L"计数器正被占用",CounterIssue::Busy};
+    if(r==CUPTI_ERROR_NOT_SUPPORTED)throw PmError{L"此驱动不支持性能采样",CounterIssue::Unsupported};
+    if(r==CUPTI_ERROR_OUT_OF_MEMORY)throw PmError{L"计数器缓存不足",CounterIssue::Buffer};
+    throw PmError{fmt(L"CUPTI 错误 %d",int(r))};
+}
 
 struct CuptiRuntime {
     HMODULE drv=nullptr, lib=nullptr;
@@ -291,21 +333,21 @@ struct CuptiRuntime {
             if(cupti135.handle!=INVALID_HANDLE_VALUE) {
                 if(!host.matches(30650480,"93386bd9180c838e84636f5588c4ac1567efa3d1922cf1de477b692edc17b498")||
                    !cupti135.matches(3490416,"30bb0a83a716d2f6316c9e17900a09f1cff06f2dd44d0be739e6c3d482595e9e"))
-                    throw PmError{L"本地 NVIDIA 组件校验失败，请重新解压发行包"};
+                    throw PmError{L"本地 NVIDIA 组件校验失败，请重新解压发行包",CounterIssue::Integrity};
                 SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32|LOAD_LIBRARY_SEARCH_USER_DIRS);
                 AddDllDirectory(folder.c_str());
                 if(!LoadLibraryExW(host.path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32))
-                    throw PmError{L"无法加载 nvperf_host，请检查 VC++ x64 运行库"};
+                    throw PmError{L"无法加载 nvperf_host，请检查 VC++ x64 运行库",CounterIssue::Runtime};
                 return LoadLibraryExW(cupti135.path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
             }
             LocalFile cupti132(folder+L"cupti64_2026.1.1.dll");
             if(!host.matches(28580976,"549c362448c0438116579fdc538e9dae4104ac9f0dd4cef2ad166e2d72dabc21")||
                !cupti132.matches(2951792,"f712563ce77c27b9219f0cc82d18ab39a1abdd734a1669c10d69b3a94fc6630b"))
-                throw PmError{L"本地 NVIDIA 组件校验失败，请重新解压发行包"};
+                throw PmError{L"本地 NVIDIA 组件校验失败，请重新解压发行包",CounterIssue::Integrity};
             SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32|LOAD_LIBRARY_SEARCH_USER_DIRS);
             AddDllDirectory(folder.c_str());
             if(!LoadLibraryExW(host.path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32))
-                throw PmError{L"无法加载 nvperf_host，请检查 VC++ x64 运行库"};
+                throw PmError{L"无法加载 nvperf_host，请检查 VC++ x64 运行库",CounterIssue::Runtime};
             return LoadLibraryExW(cupti132.path.c_str(),nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
         }
         std::error_code ec;
@@ -340,16 +382,16 @@ struct CuptiRuntime {
     void ensure() {
         if(!drv) {
             drv=LoadLibraryExW(L"nvcuda.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
-            if(!drv||getFunc<decltype(&cuInit)>(drv,"cuInit")(0)!=CUDA_SUCCESS)throw PmError{L"未连接 CUDA 驱动"};
+            if(!drv||getFunc<decltype(&cuInit)>(drv,"cuInit")(0)!=CUDA_SUCCESS)throw PmError{L"未连接 CUDA 驱动",CounterIssue::Driver};
         }
         if(!lib) {
             lib=loadLibrary();
-            if(!lib)throw PmError{L"缺少 CUPTI，请查看使用说明中的 NVIDIA 设置"};
+            if(!lib)throw PmError{L"缺少 CUPTI，请查看使用说明中的 NVIDIA 设置",CounterIssue::Runtime};
         }
         if(!initialized) {
             PARAM(CUpti_Profiler_Initialize,init);
             FN(cuptiProfilerInitialize);
-            if(cuptiProfilerInitialize(&init)!=CUPTI_SUCCESS)throw PmError{L"CUPTI 初始化失败"};
+            checkCupti(cuptiProfilerInitialize(&init));
             initialized=true;
         }
     }
@@ -389,16 +431,6 @@ struct Sampler {
     vector<uint8_t> availability, config, image;
     static constexpr size_t dims=PmCount;
     static constexpr uint64_t IntervalNs=3000000ULL;
-    void check(CUptiResult r) {
-        if(r==CUPTI_SUCCESS)return;
-        if(r==CUPTI_ERROR_INSUFFICIENT_PRIVILEGES)
-            throw PmError{L"硬件计数器需管理员权限"};
-        if(r==CUPTI_ERROR_HARDWARE_BUSY)
-            throw PmError{L"计数器正被占用"};
-        if(r==CUPTI_ERROR_NOT_SUPPORTED)throw PmError{L"此驱动不支持性能采样"};
-        if(r==CUPTI_ERROR_OUT_OF_MEMORY)throw PmError{L"计数器缓存不足",true};
-        throw PmError{fmt(L"CUPTI 错误 %d",int(r))};
-    }
     void clearImage() {
         PARAM(CUpti_PmSampling_CounterDataImage_Initialize,p);
         p.pPmSamplingObject=pm; p.counterDataSize=image.size(); p.pCounterData=image.data();
@@ -412,7 +444,7 @@ struct Sampler {
         PARAM(CUpti_Profiler_DeviceSupported,support);
         support.cuDevice=size_t(devIdx);
         support.api=CUPTI_PROFILER_PM_SAMPLING; CALL(cuptiProfilerDeviceSupported,support);
-        if(support.isSupported!=CUPTI_PROFILER_CONFIGURATION_SUPPORTED)throw PmError{L"显卡不支持 PM 采样"};
+        if(support.isSupported!=CUPTI_PROFILER_CONFIGURATION_SUPPORTED)throw PmError{L"显卡不支持 PM 采样",CounterIssue::Unsupported};
         PARAM(CUpti_Device_GetChipName,chip);
         chip.deviceIndex=size_t(devIdx);
         CALL(cuptiDeviceGetChipName,chip);
@@ -431,7 +463,7 @@ struct Sampler {
             pr.pHostObject=host; pr.pMetricName=metrics[i];
             CALL(cuptiProfilerHostGetMetricProperties,pr);
             if(pr.metricCollectionScope!=CUPTI_METRIC_COLLECTION_SCOPE_DEVICE)
-                throw PmError{L"缺少设备级计数器"};
+                throw PmError{L"缺少设备级计数器",CounterIssue::Unsupported};
         }
         PARAM(CUpti_Profiler_Host_ConfigAddMetrics,add);
         add.pHostObject=host; add.ppMetricNames=metrics; add.numMetrics=dims;
@@ -445,7 +477,7 @@ struct Sampler {
         PARAM(CUpti_Profiler_Host_GetNumOfPasses,passes);
         passes.configImageSize=config.size(); passes.pConfigImage=config.data();
         CALL(cuptiProfilerHostGetNumOfPasses,passes);
-        if(passes.numOfPasses!=1)throw PmError{L"设备无法同时采集这八项"};
+        if(passes.numOfPasses!=1)throw PmError{L"设备无法同时采集这八项",CounterIssue::Unsupported};
 
         PARAM(CUpti_PmSampling_Enable,en);
         en.deviceIndex=size_t(devIdx);
@@ -479,7 +511,7 @@ struct Sampler {
         decode.pPmSamplingObject=pm; decode.pCounterDataImage=image.data(); decode.counterDataImageSize=image.size();
         CALL(cuptiPmSamplingDecodeData,decode);
         if(decode.overflow||decode.decodeStopReason==CUPTI_PM_SAMPLING_DECODE_STOP_REASON_COUNTER_DATA_FULL)
-            throw PmError{L"计数器缓存不足",true};
+            throw PmError{L"计数器缓存不足",CounterIssue::Buffer};
         PARAM(CUpti_PmSampling_GetCounterDataInfo,info);
         info.pCounterDataImage=image.data(); info.counterDataImageSize=image.size();
         CALL(cuptiPmSamplingGetCounterDataInfo,info);
@@ -499,7 +531,7 @@ struct Sampler {
             PARAM(CUpti_Profiler_Host_EvaluateToGpuValues,ev);
             ev.pHostObject=host; ev.pCounterDataImage=image.data(); ev.counterDataImageSize=image.size();
             ev.rangeIndex=i; ev.numMetrics=dims; ev.ppMetricNames=metrics; ev.pMetricValues=v;
-            check(cuptiProfilerHostEvaluateToGpuValues(&ev));
+            checkCupti(cuptiProfilerHostEvaluateToGpuValues(&ev));
             if(!std::all_of(v,v+PmCount,good))continue;
             for(size_t j=0;j<dims;j++)sums[j]+=v[j];
             valid++;
@@ -540,6 +572,7 @@ int PmWorker::run(HANDLE h) {
         ULONGLONG ft=0, dt=0, retry=0, idleSince=0;
         std::unique_ptr<Sampler> sampler;
         wstring reason;
+        CounterIssue issue=CounterIssue::Waiting;
         bool large=false;
         SlotState(){fast.fill(NA);deep.fill(NA);}
     };
@@ -576,10 +609,10 @@ int PmWorker::run(HANDLE h) {
                         if(st[s].sampler) {
                             if(!st[s].idleSince)st[s].idleSince=now;
                             if(!need||now-st[s].idleSince>=IdleReleaseMs) {
-                                st[s].sampler.reset();st[s].deep.fill(NA);st[s].dt=0;st[s].reason.clear();st[s].idleSince=0;
+                                st[s].sampler.reset();st[s].deep.fill(NA);st[s].dt=0;st[s].reason.clear();st[s].issue=CounterIssue::Waiting;st[s].idleSince=0;
                             }
                         } else {
-                            st[s].deep.fill(NA);st[s].dt=0;st[s].reason.clear();st[s].idleSince=0;
+                            st[s].deep.fill(NA);st[s].dt=0;st[s].reason.clear();st[s].issue=CounterIssue::Waiting;st[s].idleSince=0;
                         }
                     }
                 }
@@ -608,7 +641,7 @@ int PmWorker::run(HANDLE h) {
                         if(!want||!st[s].sampler)continue;
                         try { startMs[s]=GetTickCount64(); st[s].sampler->start(); started[s]=true; startedAny++; }
                         catch(const PmError& err) {
-                            st[s].sampler.reset();st[s].deep.fill(NA);st[s].dt=0;st[s].reason=err.msg;
+                            st[s].sampler.reset();st[s].deep.fill(NA);st[s].dt=0;st[s].reason=err.msg;st[s].issue=err.issue;
                             st[s].retry=GetTickCount64()+30000;
                         }
                     }
@@ -631,7 +664,7 @@ int PmWorker::run(HANDLE h) {
                             try { st[s].sampler->stopOnly(); stopMs[s]=GetTickCount64(); }
                             catch(const PmError& err) {
                                 started[s]=false;st[s].sampler.reset();st[s].deep.fill(NA);st[s].dt=0;
-                                st[s].reason=err.msg;st[s].retry=GetTickCount64()+30000;
+                                st[s].reason=err.msg;st[s].issue=err.issue;st[s].retry=GetTickCount64()+30000;
                             }
                         }
                         if(!c->active)break;
@@ -642,13 +675,13 @@ int PmWorker::run(HANDLE h) {
                                 int n=st[s].sampler->decode(sum);
                                 if(n&&stopMs[s]>=startMs[s]&&stopMs[s]-startMs[s]<140) {
                                     for(size_t j=0;j<PmCount;j++)st[s].deep[j]=percent(sum[j]/n);
-                                    st[s].dt=(startMs[s]+stopMs[s])/2;st[s].reason.clear();
+                                    st[s].dt=(startMs[s]+stopMs[s])/2;st[s].reason.clear();st[s].issue=CounterIssue::None;
                                 } else {
-                                    st[s].reason=L"等候下一组样本";
+                                    st[s].reason=L"等候下一组样本";st[s].issue=CounterIssue::Waiting;
                                 }
                             } catch(const PmError& err) {
-                                st[s].sampler.reset();st[s].deep.fill(NA);st[s].dt=0;st[s].reason=err.msg;
-                                if(err.buffer&&!st[s].large){st[s].large=true;st[s].retry=0;nextDetail=i+1;}
+                                st[s].sampler.reset();st[s].deep.fill(NA);st[s].dt=0;st[s].reason=err.msg;st[s].issue=err.issue;
+                                if(err.buffer()&&!st[s].large){st[s].large=true;st[s].retry=0;nextDetail=i+1;}
                                 else st[s].retry=GetTickCount64()+30000;
                             }
                         }
@@ -665,7 +698,8 @@ int PmWorker::run(HANDLE h) {
                     else if(!hw)label=st[s].dt?L"仅 CUPTI，GPM 不可用":L"驱动未提供 GPM";
                     else if(!st[s].ft)label=L"等待 GPM 快照";
                     else label=want?L"GPM + CUPTI":L"GPM";
-                    c->publishSlot(s,label.c_str(),st[s].fast,st[s].ft,st[s].deep,st[s].dt);
+                    c->publishSlot(s,label.c_str(),st[s].fast,st[s].ft,st[s].deep,st[s].dt,
+                               management.cards[s].issues,st[s].issue);
                 }
 
                 // 4. M02：在已就绪卡发布完毕后，再按需为尚未就绪的可见卡建持久会话（每轮最多初始化 1 张新卡，避免多卡同时卡顿）
@@ -676,14 +710,14 @@ int PmWorker::run(HANDLE h) {
                     try {
                         rt.ensure();
                         int cuDev=rt.resolveCudaDevice(management.cards[s].pciBusId,slotCount);
-                        if(cuDev<0)throw PmError{L"CUDA PCI 映射校验失败"};
+                        if(cuDev<0)throw PmError{L"CUDA PCI 映射校验失败",CounterIssue::Mapping};
                         auto fresh=std::make_unique<Sampler>();
                         fresh->open(rt,cuDev,st[s].large);
                         st[s].sampler=std::move(fresh);
-                        st[s].reason.clear();
+                        st[s].reason.clear();st[s].issue=CounterIssue::Waiting;
                         nextDetail=i+1; // 下一帧立即采集新就绪卡
                     } catch(const PmError& e) {
-                        st[s].reason=e.msg;st[s].retry=GetTickCount64()+60000;
+                        st[s].reason=e.msg;st[s].issue=e.issue;st[s].retry=GetTickCount64()+60000;
                     }
                     break;
                 }
@@ -753,8 +787,14 @@ void PmWorker::poll(vector<GpuData>& gpus,const vector<GpuInfo>& infos,SensorMod
         for(int s=0;s<nvCount;s++)if(size_t(slotToGpu[s])<gpus.size())gpus[slotToGpu[s]].status=L"按需待机";
         return;
     }
+    auto unavailable=[&](const wstring& message){
+        for(int s=0;s<nvCount;s++)if(size_t(slotToGpu[s])<gpus.size()){
+            auto& g=gpus[slotToGpu[s]];
+            g.status=message;g.pmIssue=CounterIssue::Worker;g.gpmIssues.fill(CounterIssue::Worker);
+        }
+    };
     if(failed&&GetTickCount64()<retryAfter){
-        for(int s=0;s<nvCount;s++)if(size_t(slotToGpu[s])<gpus.size())gpus[slotToGpu[s]].status=why;
+        unavailable(why);
         return;
     }
     for(int s=0;s<nvCount;s++)if(size_t(slotToGpu[s])<gpus.size())
@@ -806,7 +846,7 @@ void PmWorker::poll(vector<GpuData>& gpus,const vector<GpuInfo>& infos,SensorMod
         }
         if(!process){
             stop();failed=true;retryAfter=GetTickCount64()+30000;why=L"无法启动计数器";
-            for(int s=0;s<nvCount;s++)if(size_t(slotToGpu[s])<gpus.size())gpus[slotToGpu[s]].status=why;
+            unavailable(why);
             return;
         }
         for(int s=0;s<nvCount;s++)if(size_t(slotToGpu[s])<gpus.size())gpus[slotToGpu[s]].status=L"正在连接计数器";
@@ -827,20 +867,24 @@ void PmWorker::poll(vector<GpuData>& gpus,const vector<GpuInfo>& infos,SensorMod
             if(gi<0||size_t(gi)>=gpus.size())continue;
             auto& g=gpus[gi];
             g.status=copy[s].state[0]?wstring(copy[s].state):wstring(L"正在采样");
+            g.gpmIssues=copy[s].gpmIssues;
+            g.pmIssue=copy[s].pmIssue;
             if(!exited&&copy[s].detailAt&&now>=copy[s].detailAt&&now-copy[s].detailAt<ULONGLONG(g.detailMs)+slack){
                 g.unit=copy[s].pm;g.collecting=true;g.detailAt=copy[s].detailAt;
-            }
+            } else if(copy[s].detailAt&&g.pmIssue==CounterIssue::None)g.pmIssue=CounterIssue::Expired;
             if(!exited&&copy[s].gpmAt&&now>=copy[s].gpmAt&&now-copy[s].gpmAt<ULONGLONG(intervalMs)+slack){
                 g.gpm=copy[s].gpm;g.gpmAt=copy[s].gpmAt;g.hasGpm=true;
                 if(good(copy[s].gpm[SmActive]))g.unit[0]=copy[s].gpm[SmActive];
                 if(good(copy[s].gpm[TensorPipe]))g.unit[2]=copy[s].gpm[TensorPipe];
+            } else if(copy[s].gpmAt) {
+                for(auto& issue:g.gpmIssues)if(issue==CounterIssue::None)issue=CounterIssue::Expired;
             }
         }
         break;
     }
     if(exited){
         failed=true;why=L"计数器退出，稍后重试";retryAfter=GetTickCount64()+30000;
-        for(int s=0;s<nvCount;s++)if(size_t(slotToGpu[s])<gpus.size())gpus[slotToGpu[s]].status=why;
+        unavailable(why);
         stop();return;
     }
     InterlockedExchange(&view->intervalMs,intervalMs);

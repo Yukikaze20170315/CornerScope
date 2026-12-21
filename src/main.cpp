@@ -2694,12 +2694,12 @@ public:
         case ScrollDown:scroll(5);break;
         case ScrollUp:scroll(-5);break;
         case Sensor: {
-            const auto src=data.series.empty()?Sample::CpuThermometer::None:data.series.back().cpuThermometer;
-            auto info=fmt(L"• CPU 温度（当前来源：%s）：优先读取 AIDA64，缺失时读取已运行的 MSI Afterburner 的 CPU temperature。两者均无有效数据时显示 —。\n",cpu_thermal::sourceName(src));
-            info+=L"• GPU 温度 / 功耗 / 频率：NVIDIA 卡使用 NVML，其他显卡尝试 WDDM；AIDA64 共享内存可补充 CCD、内存条、硬盘及显存温度。\n"
-                         L"• 夜神 16Pin 六针电流：通过 NVAPI I2C 直读板载 IT8915 传感芯片，无需运行 GPU Tweak III 或 AIDA64。\n"
-                         L"• 显卡深度模块：轻量常开用 NVML GPM 补充 19 项；全项常开按视野内实际显示的 NVIDIA 卡按需建立持久 CUPTI 会话，不反复重配硬件。\n"
-                         L"• 多设备与 NPU：通过 DXCore + D3DKMT 批量枚举全部独显、核显及 ComputeOnly NPU。";
+            const Sample* last=data.series.empty()?nullptr:&data.series.back();
+            auto info=fmt(L"CPU 温度    %s\n\n",cpu_thermal::sourceName(last));
+            info+=L"CPU、CCD、内存、硬盘和显存温度来自 AIDA64。在「文件 → 设置 → 硬件监视工具 → 外部程序」勾选「允许共享内存」，勾选相应温度并应用。\n\n"
+                  L"Windows 提供 CPU、内存、磁盘、网卡和 GPU 引擎统计。CPU 封装功耗还可使用 Windows EMI。进程磁盘和网络速率优先使用管理员模式下的 ETW。\n\n"
+                  L"NVIDIA 显卡通过 NVML 和 GPM 获取温度、功耗与负载，CUPTI 提供光追等深度指标。其他显卡使用 WDDM。夜神六针通过 NVAPI I²C 读取。\n\n"
+                  L"将鼠标移到横线、空图表或受限读数上，可查看该项的来源和设置方法。";
             showModalBox(info.c_str(),L"数据来源",MB_OK|MB_ICONINFORMATION);break;
         }
         case About:credit();return;
@@ -2816,7 +2816,7 @@ public:
             startMaintenanceAsync(L"refresh-status",false,true);
         }
         AppendMenuW(startMenu,MF_STRING|MF_GRAYED,0,
-                    v.elevated?L"当前权限：管理员（全部功能已解锁）":L"当前权限：普通用户（6 项底层指标受限）");
+                    v.elevated?L"当前权限 · 管理员":L"当前权限 · 普通用户（部分指标可能受限）");
         AppendMenuW(startMenu,MF_SEPARATOR,0,nullptr);
         item(startMenu,ToggleAutoStart,L"开机自启（管理员 · 免 UAC）",haveSt&&st.autoStartEnabled);
         item(startMenu,ToggleElevatedLaunch,L"双击免 UAC 管理员启动（只需授权一次）",haveSt&&st.elevLaunchEnabled);

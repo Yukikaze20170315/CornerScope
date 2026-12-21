@@ -27,14 +27,14 @@ small,footer{color:var(--sub);font-size:14px}footer{border-top:1px solid var(--l
 <body>
 <main>
 <section lang="zh-CN" id="zh">
-<nav><strong>WINDOWS x64　/　4.0.0</strong><span><a href="#en" lang="en">English</a>　·　简体中文</span></nav>
+<nav><strong>WINDOWS x64　/　4.1.0</strong><span><a href="#en" lang="en">English</a>　·　简体中文</span></nav>
 <aside>本项目由维护者使用 <b>6.3 Astra Persistent</b> 专为个人电脑制作，仅分享自用版本，未做兼容性优化。换一台电脑时，可能需要用 AI Agent 根据你的硬件、驱动和传感器配置自行适配源码。</aside>
 <h1>CornerScope</h1>
 <p>集 CPU 逐线程曲线、多卡 / 核显 / NPU、16Pin 逐针电流、高速进程页与启动应用管理于一体的桌角面板。</p>
 <ol>
 <li><h2>01　打开与切页</h2><p>完整解压后运行 <code>CornerScope.exe</code>。左上角切换总览 / 进程 / 启动，点左栏看硬件详情，拖拽底边向下展开多卡，右键设置深色模式、16Pin 保护与免 UAC 自启。</p></li>
 <li><h2>02　显卡深度指标</h2><p>如需 RT、FMA、着色器和 DRAM 指标，可选运行 <code>Setup-NVIDIA.cmd</code>，确认后从 NVIDIA 官方下载校验 CUPTI 13.5.76 配套库。已安装对应 CUDA 13.x 可直接跳过。</p></li>
-<li><h2>03　功耗与温度来源</h2><p>整机核心功耗支持 Windows 原生 EMI 免第三方直读；CPU 温度优先读 AIDA64 共享内存，缺失时自动回退读取同会话内的 MSI Afterburner 共享内存。</p></li>
+<li><h2>03　缺少读数</h2><p>将鼠标移到横线或空图表上查看原因和设置。CPU、内存和硬盘温度需在 AIDA64「文件 → 设置 → 硬件监视工具 → 外部程序」勾选「允许共享内存」和所需温度，点击「应用」。</p></li>
 </ol>
 <figure><figcaption><strong>深色模式 · 双显卡</strong> &nbsp;RTX 5090 和 RTX 5060 Ti 在同一条时间轴上分别显示引擎负载。</figcaption><a href="assets/dual-gpu-dark.png"><img src="assets/dual-gpu-dark.png" alt="深色模式 · 双显卡"></a></figure>
 <figure><figcaption><strong>浅色模式 · 单显卡</strong> &nbsp;32 个逻辑处理器和 RTX 5090 的 25 项指标同屏显示，左栏可查看内存和三块硬盘的温度。</figcaption><a href="assets/single-gpu-light.png"><img src="assets/single-gpu-light.png" alt="浅色模式 · 单显卡"></a></figure>
@@ -43,14 +43,14 @@ small,footer{color:var(--sub);font-size:14px}footer{border-top:1px solid var(--l
 <small>随包的两份 SPZIP 是个人硬件布局。请先备份原有 SensorPanel。依赖与第三方授权见 THIRD_PARTY_NOTICES.md。</small>
 </section>
 <section id="en">
-<nav><strong>WINDOWS x64　/　4.0.0</strong><span>English　·　<a href="#zh" lang="zh-CN">简体中文</a></span></nav>
+<nav><strong>WINDOWS x64　/　4.1.0</strong><span>English　·　<a href="#zh" lang="zh-CN">简体中文</a></span></nav>
 <aside>This personal build was made with <b>6.3 Astra Persistent</b> for the maintainer’s own PC. It is shared as-is, without compatibility work for other computers. You may need an AI agent to adapt the code to your hardware, drivers and sensors.</aside>
 <h1>CornerScope</h1>
 <p>Per-thread CPU histories, multi-GPU / NPU engines, 16-pin current, fast Processes and Startup apps in one native window.</p>
 <ol>
 <li><h2>01　Launch &amp; navigate</h2><p>Extract the full ZIP and run <code>CornerScope.exe</code>. Switch Overview / Processes / Startup at top-left, drag the bottom edge to expand extra GPUs, and right-click for dark mode, 16-pin protection and optional UAC-free autostart.</p></li>
 <li><h2>02　Extra GPU counters</h2><p>For RT, FMA, shader and DRAM activity, optionally run <code>Setup-NVIDIA.cmd</code> to download and verify NVIDIA’s CUPTI 13.5.76 companion. Skip it if you already have matching CUDA 13.x CUPTI installed.</p></li>
-<li><h2>03　Power &amp; thermals</h2><p>Core system power uses native Windows EMI + discrete GPUs; CPU temperature reads AIDA64 shared memory first and automatically falls back to a running MSI Afterburner session when available.</p></li>
+<li><h2>03　Missing readings</h2><p>Hover over a dash or blank chart for help. For CPU, DIMM and drive temperatures, open AIDA64 → File → Preferences → Hardware Monitoring → External Applications. Enable shared memory, select the sensors and click Apply.</p></li>
 </ol>
 <figure><figcaption><strong>Dark mode · Dual GPUs</strong> &nbsp;The RTX 5090 and RTX 5060 Ti each have their own engine charts on the same timeline.</figcaption><a href="assets/dual-gpu-dark.png"><img src="assets/dual-gpu-dark.png" alt="Dark mode · Dual GPUs"></a></figure>
 <figure><figcaption><strong>Light mode · Single GPU</strong> &nbsp;The overview shows 32 logical processors, 25 RTX 5090 metrics, and temperatures for memory and three drives.</figcaption><a href="assets/single-gpu-light.png"><img src="assets/single-gpu-light.png" alt="Light mode · Single GPU"></a></figure>

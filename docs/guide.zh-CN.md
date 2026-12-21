@@ -42,10 +42,31 @@
 - **管理员按需系统 ETW：** 管理员权限下切入「进程」页时，自动开启独立无冲突系统内核日志会话（`CornerScope_IO_<PID>`）统计物理磁盘与网络速率；离开进程页或关闭程序时立即停止并确认清理（零常驻后台 ETW 开销）。非管理员模式下磁盘回退至进程 I/O 差分，网络列可能不可用。
 - **操作防误伤机制：** 禁止结束系统关键/受保护进程、本程序自身及子进程；自动刷新不会把后来新启动的同组进程偷偷纳入已有选择（需重新单击组名才更新全组成员）；右键按住到松开期间若目标进程退出或启动项内容变更，自动取消本次菜单动作。
 
-## 整机总功耗与多来源 CPU 温度
+## 缺少读数时
 
-- **整机核心总功耗：** 有数字电源整机读数时优先采用；否则通过 Windows 原生 EMI（Energy Meter Interface）直读 CPU 封装功耗，叠加各独立显卡板卡功耗（存在 CPU 封装读数时自动跳过核显/NPU 防重算），不依赖 AIDA64。
-- **CPU 温度多源自动回退：** 优先读取 AIDA64 共享内存（`TCPU`，其次 `TCPUDIO`）；未运行 AIDA64 或无有效值时，自动读取同一 Windows 会话内已运行的 **MSI Afterburner** 共享内存（`MAHMSharedMemory` 的整颗 `CPU temperature`，仅接受 10 秒内有效摄氏度读数）。右键 **数据来源** 可查看当前生效来源。此回退路径仅补充整颗 CPU 温度，不提供内存条或硬盘温度。
+以下悬停提示适用于 4.1。已发布的 4.0.0 尚未包含此功能。
+
+将鼠标移到横线、空图表、图名或受限的表格单元格上，查看原因、来源和操作。正常的 0% 表示本次采样没有活动。启动或恢复后的第一帧可能只有一个样本，速率需要前后两次读数。右键「数据来源」可查看当前 CPU 温度来源。
+
+### AIDA64 温度设置
+
+1. 启动另行安装和授权的 [AIDA64](https://www.aida64.com/downloads)。先在「计算机 → 传感器」确认所需温度有数值。
+2. 打开「文件 → 设置 → 硬件监视工具 → 外部程序」，勾选「允许共享内存」，同时勾选相应的 CPU、CCD、DIMM、硬盘或显存温度，点击「应用」。参看 [AIDA64 官方共享内存说明](https://www.aida64.com/user-manual/hardware-monitoring/external-applications)。
+3. 保持两款程序在同一 Windows 登录会话中运行。CornerScope 每次采样都重新读取共享区，无需导入模板。若提示拒绝访问，核对两个程序的权限。AIDA64 本身没有报告的传感器，单靠勾选共享也无法显示。
+
+| 项目 | 来源和读数条件 |
+|---|---|
+| CPU、CCD | AIDA64 共享内存。先读 TCPU，再读 TCPUDIO。CCD 1 和 2 分别使用 TCCD1、TCCD2。单 CCD 处理器可能只有一组值。 |
+| 内存条 | AIDA64 的 TDIMMTS1 至 TDIMMTS4。左栏显示可用读数的最高温度，内存详情页分条显示。内存型号和速率来自 SMBIOS。 |
+| 磁盘 | AIDA64 的 THDD 主温度按硬盘型号匹配。多盘同名或只有次级温度时保留横线。活动时间、读写量和盘符由 Windows 提供。 |
+| 显卡温度、功耗、频率 | NVIDIA 优先读取 NVML。其他显卡按驱动能力读取 WDDM。显存温度和缺失的板卡数据可由 AIDA64 提供。多卡时需要唯一型号，不能只凭 GPU 序号匹配。 |
+| CPU 封装和总功耗 | 有数字电源读数时优先采用。否则合计可用的 CPU 封装与显卡功耗。封装功耗先读 AIDA64，再尝试 Windows EMI。缺项时悬停核对组成。合计不包含所有外设和电源损耗。 |
+| 系统、网络、进程和启动 | Windows 内核、存储驱动、IP Helper、性能计数器和 ETW 提供统计。启动项来自 Run、启动文件夹和应用清单。没有进程 ETW 数据时，磁盘列显示进程 I/O 合计，网络列留空。 |
+| 图形引擎、显存与 NPU | Windows DXCore、WDDM、D3DKMT 和性能计数器。进程专用显存列仅统计独显本地物理显存。 |
+| NVIDIA 扩展指标 | NVML GPM 提供 SM、Tensor、整数、浮点、显存带宽、光流和 JPEG。CUDA 驱动、CUPTI 和 nvperf_host 提供 RT、FMA、三种着色器、DRAM 活动，也可补充 SM 活跃和 Tensor。 |
+| 夜神 16Pin | NVAPI 通过 I²C 读取板载芯片。AIDA64 六针备用数据仅供显示和提醒。没有电压读数时显示横线。 |
+
+无需保持任务管理器、GPU Tweak III、RTSS 或其他温度工具运行。显卡采集子进程和主窗口使用同一个 CornerScope.exe。右键「显卡采样」可换档。若提示驱动拒绝性能计数器，右键「启动与权限 → 立即以管理员身份重启」，详见 [NVIDIA 计数器权限说明](https://developer.nvidia.com/ERR_NVGPUCTRPERM)。若提示计数器被占用，请等待其他性能分析任务结束。
 
 ## NVIDIA 显卡采样设置
 
@@ -55,7 +76,7 @@
 |---|---:|---|
 | 全项常开 | 25 | 默认档。每轮读 Windows 与 NVML GPM，并维护持久 CUPTI 会话每轮短采约 13 ms（不反复重配计数器；持久开启期间驱动关闭部分时钟门控，参考机约增加 40–80 W 板卡功耗） |
 | 全项分时 | 25 | 维持持久 CUPTI 会话，6 项 CUPTI 专用指标每 4 秒更新一次（刷新 5 秒档时随刷新更新） |
-| 轻量常开 | 19 | 仅读 Windows 与 NVML GPM，零额外硬件采样功耗、零卡顿，6 项 CUPTI 专用读数显示横线 |
+| 轻量常开 | 19 | 仅采集 Windows 与 NVML GPM 指标，释放 CUPTI 会话。其余 6 项可悬停查看启用方式。 |
 | 系统监控 | 9 | 仅读 Windows DXCore / WDDM 引擎、显存与编解码计数，立即释放 NVIDIA 采集子进程 |
 
 多卡环境下按 PCI Bus ID 隔离最多 4 张 NVIDIA 显卡的 GPM 与 CUPTI 采集，仅对当前展开或查看中的显卡启用深度采集。
@@ -74,7 +95,7 @@
 
 ## AIDA64 与原生模板
 
-[AIDA64](https://www.aida64.com/downloads) 为独立授权的可选软件，开启「文件 → 设置 → 硬件监视 → 外部程序 → 启用共享内存」即可供面板读取。多卡环境下仅在显卡完整型号唯一匹配时使用 AIDA64 备用温度/频率/功耗，绝不按序号盲目串卡。随包的 `CornerScope.spzip` 与 `CornerScope-Plus.spzip` 均为可选模板，导入前请先备份原布局。
+[AIDA64](https://www.aida64.com/downloads) 需单独安装和授权。交互版只需要对应的共享传感器。如需导入附带的 `CornerScope.spzip` 或 `CornerScope-Plus.spzip`，请先备份原布局。
 
 ## 编译与适配
 
@@ -88,7 +109,8 @@
 
 | 文件 | 作用 / 换电脑时重点适配位置 |
 |---|---|
-| [sensors.cpp](../src/sensors.cpp) 与 [cpu_thermal.h](../src/cpu_thermal.h) | DXCore 多卡/NPU 枚举、PCI/NVML 身份绑定、Windows EMI 功耗、夜神 I2C、AIDA64 与 MSI Afterburner 温度读取 |
+| [sensors.cpp](../src/sensors.cpp) 与 [cpu_thermal.h](../src/cpu_thermal.h) | 设备发现、温度、功耗、NVIDIA 显卡与夜神 16Pin 读数 |
+| [readout_help.h](../src/readout_help.h) | 根据采样状态解释读数缺失原因、来源和设置 |
 | [counters.cpp](../src/counters.cpp) | 多卡隔离 NVML GPM 与持久 CUPTI 13.5.76 / 13.2.75 子进程及 Job Object 生命周期 |
 | [procmgr.h](../src/procmgr.h) 与 [procmgr.cpp](../src/procmgr.cpp) | 进程三类分组、独显物理 VRAM 解析、按需内核 ETW、PE 图标缓存与安全结束/桌面 Shell 恢复 |
 | [startupmgr.h](../src/startupmgr.h) 与 [startupmgr.cpp](../src/startupmgr.cpp) | `Run` 注册表、启动文件夹、`XmlLite` UWP `StartupTask` 与 `StartupApproved` 读写 |

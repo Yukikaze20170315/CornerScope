@@ -41,10 +41,27 @@ Preferences are saved on normal exit in `%LOCALAPPDATA%\CornerScope\view.ini`. H
 - **On-demand kernel ETW:** When running elevated and viewing the Processes tab, CornerScope opens an isolated, conflict-free kernel system logger (`CornerScope_IO_<PID>`) for physical disk and network rates, and stops and verifies cleanup as soon as you leave the Processes tab. In standard-user mode, disk falls back to process I/O counters and network may show unavailable.
 - **Safe process actions:** Refuses to terminate protected/PPL system processes, itself, or its descendants. Group selections keep their locked target set during automatic refreshes (click the group again to include newly spawned children). If a right-click target exits or changes before release, the menu action is cancelled.
 
-## Thermal and power sources
+## Missing readings and data sources
 
-- **Core system power:** Prefers digital PSU readings when available; otherwise combines native Windows EMI CPU package energy readings (no AIDA64 required) with discrete GPU board power (skipping iGPU/NPU double-counting when CPU package power is present).
-- **CPU temperature:** Reads AIDA64 shared memory (`TCPU`, then `TCPUDIO`) first; if absent or stale, automatically falls back to a running **MSI Afterburner** shared-memory instance (`MAHMSharedMemory` `CPU temperature`, whole-CPU Celsius readings only, within 10 s freshness) in the same Windows session. Right-click → **数据来源** shows the active temperature source.
+In 4.1, hover over a dash, empty chart, chart title or limited table cell to see the cause, provider and next step. A valid 0% means no activity was measured. Rates need two samples after startup or a pause. Right-click **数据来源** to see the active CPU sensor. The 4.0.0 download predates these tooltips.
+
+1. Run [AIDA64](https://www.aida64.com/downloads) separately in the same Windows sign-in session. Open **Computer → Sensor** and check which temperatures are available.
+2. In **File → Preferences → Hardware Monitoring → External Applications**, select **Enable shared memory** and the temperature items for the CPU, CCDs, DIMMs, drives or GPU memory. Click **Apply**. See [AIDA64’s shared-memory guide](https://www.aida64.com/user-manual/hardware-monitoring/external-applications).
+3. Leave AIDA64 running. CornerScope reads its shared table each sampling cycle. No SensorPanel import is required. For access errors, check the privileges of both applications. If a sensor is absent in AIDA64 itself, enabling sharing cannot supply it.
+
+| Reading | Where it comes from |
+|---|---|
+| CPU and CCD temperatures | AIDA64 supplies `TCPU`, then `TCPUDIO` if needed, and `TCCD1` / `TCCD2`. A single-CCD processor may only expose one value. |
+| Memory | The sidebar shows the highest valid AIDA64 `TDIMMTS1`–`TDIMMTS4` reading. The memory page shows individual modules. SMBIOS supplies model and speed. |
+| Storage | AIDA64 `THDD` primary temperatures require an unambiguous model match. A secondary sensor cannot replace a primary reading. Windows supplies drive letters, activity and throughput. |
+| GPU sensors | NVML is the primary source for NVIDIA core temperature, power and clocks. Other devices use WDDM where available. AIDA64 can supply VRAM temperature and missing card data. Multiple cards require unique model labels. |
+| Power | Digital PSU telemetry takes precedence. Otherwise the estimate uses available CPU package and discrete GPU readings. AIDA64 supplies package power with Windows EMI as fallback. Hover for the components included. Peripherals and conversion losses are outside this sum. |
+| Windows and processes | Windows kernel statistics, device drivers, IP Helper and performance counters provide system readings. Without kernel ETW, the disk column shows total process I/O and network rates are unavailable. Startup data comes from Run entries, Startup folders and app manifests. |
+| GPU engines, memory and NPUs | Windows DXCore, WDDM, D3DKMT and performance counters. The process VRAM column covers local physical memory on confirmed discrete cards. |
+| NVIDIA metrics | NVML GPM supplies SM, Tensor, integer, FP, bandwidth, optical flow and JPEG counters. CUDA, CUPTI and nvperf_host supply RT, FMA, three shader stages and DRAM activity, with fallback readings for SM activity and Tensor. |
+| ROG Astral 16-pin | NVAPI reads the controller over I²C. AIDA64 fallback currents are for display and warnings only. Missing measured voltage appears as a dash. |
+
+Task Manager, GPU Tweak III and RTSS can stay closed. The GPU sampling child runs the same executable as the monitor. If the driver denies counter access, right-click **启动与权限 → 立即以管理员身份重启** to restart as administrator. See [NVIDIA’s counter permission guide](https://developer.nvidia.com/ERR_NVGPUCTRPERM). If counters are busy, wait for the other profiling session to finish.
 
 ## NVIDIA counters
 
@@ -54,7 +71,7 @@ The monitor offers four persistent GPU modes under **显卡采样** (counts belo
 |---|---:|---|
 | 全项常开 · full | 25 | Default. Reads Windows and NVML GPM each refresh and keeps a persistent CUPTI session (~13 ms read per refresh without reconfiguring counters). Keeping CUPTI active disables some GPU clock gating (~40–80 W higher board power on the reference RTX 5090). |
 | 全项分时 · paced | 25 | Same persistent CUPTI session, reading the six CUPTI metrics every 4 s (or every 5 s on the 5 s interval). |
-| 轻量常开 · light | 19 | Windows + NVML GPM only. Zero extra hardware-sampling power and zero stalls; the six CUPTI-only charts show a dash. |
+| 轻量常开 · light | 19 | Uses Windows and NVML GPM. Releases the CUPTI session. Hover over an unavailable chart for instructions. |
 | 系统监控 · system | 9 | Windows DXCore / WDDM 3D, copy, memory and video counters only; releases the NVIDIA worker immediately. |
 
 Multi-GPU machines isolate GPM and CUPTI per NVIDIA card (up to 4 cards, matched by PCI Bus ID) and only sample extra cards when they are expanded or actively viewed.
@@ -89,7 +106,8 @@ Pass `-BuildVerify` to build the isolated verifier (compiled without OS shutdown
 
 | File | Role / What to adapt for another PC |
 |---|---|
-| [sensors.cpp](../src/sensors.cpp) & [cpu_thermal.h](../src/cpu_thermal.h) | DXCore multi-GPU/NPU discovery, PCI/NVML identity binding, Windows EMI power, ROG Astral I2C, AIDA64 and MSI Afterburner thermal readers. |
+| [sensors.cpp](../src/sensors.cpp) and [cpu_thermal.h](../src/cpu_thermal.h) | Device discovery, AIDA64 temperatures, power, NVIDIA sensors and ROG Astral 16-pin readings |
+| [readout_help.h](../src/readout_help.h) | Explanations and setup instructions for unavailable readings |
 | [counters.cpp](../src/counters.cpp) | Per-card NVML GPM and persistent CUPTI 13.5.76 / 13.2.75 worker process and Job Object lifecycle. |
 | [procmgr.h](../src/procmgr.h) & [procmgr.cpp](../src/procmgr.cpp) | Process grouping, dedicated discrete VRAM parser, on-demand kernel ETW disk/net tracker, PE icon cache and safe End Task / Shell recovery. |
 | [startupmgr.h](../src/startupmgr.h) & [startupmgr.cpp](../src/startupmgr.cpp) | Registry `Run`, Startup folder, XmlLite UWP `StartupTask` and `StartupApproved` reader/writer. |

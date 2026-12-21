@@ -249,6 +249,14 @@ struct PinPower {
     PinLevel classify(const PinConfig& cfg) const {return evaluate(cfg).level;}
 };
 
+// Report the provider's last result without opening devices on the UI thread.
+enum class CounterIssue : uint8_t {
+    None, Waiting, Permission, Unsupported, Busy, Driver, Runtime, Integrity,
+    Mapping, Buffer, Unavailable, Worker, Expired
+};
+using GpmIssues=array<CounterIssue,GpmCount>;
+enum class AidaState : uint8_t { Missing, Denied, Unreadable, Empty, NoValues, Ready };
+
 struct GpuData {
     double load=NA, clock=NA, watts=NA, temp=NA, memTemp=NA, memory=NA, copy=NA, graphics=NA;
     double compute=NA, shared=NA;
@@ -257,6 +265,8 @@ struct GpuData {
     array<double,2> dec{NA,NA};
     PmReadings unit;   // SM、FMA、Tensor、RT、CS、PS、VS、DRAM
     GpmReadings gpm;
+    GpmIssues gpmIssues{};
+    CounterIssue pmIssue=CounterIssue::None;
     PinPower pins;
     GpuIdentity identity{};
     ULONGLONG detailAt=0, gpmAt=0;
@@ -266,7 +276,7 @@ struct GpuData {
     GpuData(){unit.fill(NA);gpm.fill(NA);}
 };
 
-struct IO {double read=NA, write=NA, temp=NA, active=NA;};
+struct IO {double read=NA, write=NA, temp=NA, active=NA;bool ambiguousTemp=false;};
 struct NicSample {uint64_t luid=0; double down=NA, up=NA, rxTotal=NA, txTotal=NA;};
 
 enum class PowerSource { None=0, CoreSum=1, PsuOutput=2, PsuInput=3, PsuGeneric=4 };
@@ -288,7 +298,10 @@ struct Sample {
     bool gap=false;
     SYSTEMTIME time{};
     double cpu=NA, ghz=NA, cpuT=NA, pkgW=NA, psuW=NA, ccd1=NA, ccd2=NA;
-    enum class CpuThermometer { None, Aida64, Afterburner };
+    AidaState aidaState=AidaState::Missing;
+    bool aidaDiskTemps=false, aidaCpuInvalid=false;
+    bool unassignedVramT=false,unassignedGpuT=false,unassignedGpuW=false;
+    enum class CpuThermometer { None, Cpu, Diode };
     CpuThermometer cpuThermometer=CpuThermometer::None;
     PowerSource psuSource=PowerSource::None;
     bool pkgFromEmi=false;

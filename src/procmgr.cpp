@@ -1439,9 +1439,10 @@ public:
         std::unordered_map<DWORD, PidGpuStat>& out,
         const std::unordered_map<DWORD, uint64_t>& pidCreateTimes,
         double dt,
-        bool& outVramReady) {
+        bool& outVramReady, bool& enginesReady) {
         out.clear();
         outVramReady = false;
+        enginesReady = false;
 
         if (qMem && !discreteLuids.empty()) {
             DWORD size = 0;
@@ -1553,7 +1554,8 @@ public:
                     auto& prev = prevEng[pe.key];
                     double pct = 0.0;
                     if (dt > 0.05 && dt < 7.5 && prev.seq && prev.seq + 1 == seq && pe.ticks >= prev.ticks) {
-                        pct = std::clamp((pe.ticks - prev.ticks) / (dt * 100000.0), 0.0, 100.0);
+                        enginesReady = true;
+                    pct = std::clamp((pe.ticks - prev.ticks) / (dt * 100000.0), 0.0, 100.0);
                     }
                     prev = {pe.ticks, seq};
                     if (pct > 0.0) {
@@ -3088,8 +3090,8 @@ struct ProcessManager::Impl {
             }
 
             std::unordered_map<DWORD, ProcGpuReader::PidGpuStat> gpuMap;
-            bool vramReady = false;
-            gpuReader.sample(gpuMap, pidCreateMap, dt, vramReady);
+            bool vramReady = false, enginesReady = false;
+            gpuReader.sample(gpuMap, pidCreateMap, dt, vramReady, enginesReady);
 
             std::unordered_map<DWORD, CpuPrev> nextPrev;
             nextPrev.reserve(768);
@@ -3291,6 +3293,7 @@ struct ProcessManager::Impl {
             snap->totalProcesses = procCount;
             snap->etwActive = useEtw;
             snap->vramSupported = vramReady;
+        snap->enginesReady = enginesReady;
             snap->totalCpuPct = min(100.0, sumCpu);
             snap->totalMemPct = totalRamMB > 0.0 ? min(100.0, sumMemMB * 100.0 / totalRamMB) : 0.0;
             snap->totalDiskBps = sumDisk;

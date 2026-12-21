@@ -60,6 +60,8 @@ int verify(App& app,const wstring& dir,int seconds,SensorMode profile) {
         test(s.gpus[0].temp==47&&s.gpus[1].temp==29&&s.gpus[0].clock==1500&&s.gpus[1].clock==500&&
              !good(s.gpus[0].memTemp)&&!good(s.gpus[1].watts),
              "reversed AIDA64 ordinals never overwrite native clocks, temperatures or fill an ambiguous card");
+        test(s.unassignedVramT&&s.unassignedGpuT&&s.unassignedGpuW,
+             "unassigned GPU telemetry is distinct from an absent shared-memory provider");
         const std::string named="<id>TGPU1MEM</id><label>NVIDIA GeForce RTX 5060 Ti</label><value>61</value>"
             "<id>TGPU1</id><label>NVIDIA GeForce RTX 5060 Ti</label><value>89</value>";
         verifyParseAidaXml(s,hw,named);
@@ -146,71 +148,183 @@ int verify(App& app,const wstring& dir,int seconds,SensorMode profile) {
     };
     auto draw=[&](int width,const wchar_t* name){drawAt(width,0,name);};
 
-    // 1. 消息合并与历史队列容量测试
     {
-        using namespace cpu_thermal;
-        constexpr uint32_t stride=1324;
-        Header head{0x4d41484d,0x20000,32,3,stride,9000,2,1304};
-        vector<BYTE> bytes(32+3*stride);
-        auto put=[&](int i,const char* label,uint32_t id,uint32_t device,float v) {
-            auto p=bytes.data()+32+i*stride;
-            std::memset(p,0,stride);
-            std::memcpy(p,label,strlen(label)+1);
-            p[260]=0xb0;p[261]='C';
-            std::memcpy(p+1300,&v,4);std::memcpy(p+1316,&device,4);std::memcpy(p+1320,&id,4);
+        Hardware hw;hw.disk.push_back({L"Samsung SSD 9100 PRO 4TB",L"C:",L"NVMe",L"SSD",0,4e12});
+        auto parse=[&](const std::string& xml) {
+            Sample sample;verifyParseAidaXml(sample,hw,xml);return sample;
         };
-        auto read=[&](uint64_t now=9001) {
-            std::memcpy(bytes.data(),&head,sizeof(head));
-            return parse(bytes.data(),bytes.size(),now);
+        using Source=Sample::CpuThermometer;
+        const std::string cpu="<id>TCPU</id><value>67</value>",diode="<id>TCPUDIO</id><value>56.5</value>";
+        auto both=parse(cpu+diode),reversed=parse(diode+cpu),second=parse(diode);
+        test(both.cpuT==67&&reversed.cpuT==67&&both.cpuThermometer==Source::Cpu&&
+             reversed.cpuThermometer==Source::Cpu,"CPU takes precedence over diode in either XML order");
+        test(second.cpuT==56.5&&second.cpuThermometer==Source::Diode,"AIDA64 diode fallback");
+        bool invalid=true;
+        for(const char* raw:{"","NaN","0","151","12.7 C","45 C","1e309"," "}) {
+            auto result=parse("<id>TCPU</id><value>"+std::string(raw)+"</value>");
+            invalid&=!good(result.cpuT)&&result.aidaCpuInvalid&&result.cpuThermometer==Source::None;
+        }
+        test(invalid,"invalid AIDA64 CPU does not become a numeric reading");
+        auto empty=parse(""),unreadable=parse("<no-values/>");
+        test(empty.aidaState==AidaState::Empty&&unreadable.aidaState==AidaState::NoValues&&!good(empty.cpuT),
+             "closed, empty and unparseable AIDA64 snapshots are distinguishable");
+        auto partial=parse("<id>TDIMMTS2</id><value>42</value><id>TDIMMTS4</id><value>46</value>"
+                           "<id>THDD1</id><label>Samsung SSD 9100 PRO 4TB</label><value>43</value>");
+        test(partial.aidaState==AidaState::Ready&&partial.ram.temp[0]==42&&partial.ram.temp[1]==46&&
+             !good(partial.cpuT)&&partial.disk[0].temp==43,"DIMM and disk do not imply a CPU reading");
+        auto mismatch=parse("<id>THDD1</id><label>Samsung SSD 980</label><value>38</value>");
+        test(mismatch.aidaDiskTemps&&!good(mismatch.disk[0].temp),"unmatched drive temperature is identified");
+        auto extra=parse("<id>THDD1TS1</id><label>Samsung SSD 9100 PRO 4TB</label><value>48</value>");
+        test(!extra.aidaDiskTemps&&!good(extra.disk[0].temp),"secondary SSD sensors excluded");
+        hw.disk.push_back(hw.disk.front());
+        auto twins=parse("<id>THDD1</id><label>Samsung SSD 9100 PRO 4TB</label><value>49</value>");
+        test(twins.disk[0].ambiguousTemp&&twins.disk[1].ambiguousTemp&&
+             !good(twins.disk[0].temp)&&!good(twins.disk[1].temp),"identical drives do not share a guessed temperature");
+        auto cpuOnly=parse(cpu);
+        test(cpuOnly.aida&&!good(cpuOnly.ram.temp[0])&&!good(cpuOnly.disk[0].temp)&&
+             !good(Sample{}.cpuT),"missing inputs do not carry over or use a second application");
+    }
+    // Render the same hover targets as the live window without starting another
+    // telemetry session or sending input to the desktop.
+    {
+        Canvas c;
+        Display d;View v;
+        auto& hw=d.hw;
+        hw.cpu=L"AMD Ryzen 9 9950X3D 16-Core Processor"; hw.threads=32;hw.cores=16;hw.baseMHz=4300;hw.isAmdCpu=true;
+        hw.installed=49152;hw.ram={{L"DDR5-6000",L"DIMMA2",6000,24},{L"DDR5-6000",L"DIMMB2",6000,24}};
+        hw.disk={{L"Samsung SSD 9100 PRO 4TB",L"C:",L"NVMe",L"SSD",0,4e12}};
+        hw.nics={{L"Ethernet Controller",L"LAN",1,false,2.5e9}};
+        auto a=verifyCard(2),b=verifyCard(3);
+        a.name=L"NVIDIA GeForce RTX 5090";a.shortLabel=L"GPU 0";a.nvmlIndex=0;
+        a.vramTotal=32768;a.sharedLimit=24576;
+        b.name=L"NVIDIA GeForce RTX 5060 Ti";b.shortLabel=L"GPU 1";b.nvmlIndex=1;
+        b.hasAstral16Pin=false;b.vramTotal=16384;b.sharedLimit=24576;
+        hw.gpus={a,b};hw.syncLegacyPrimary();
+        for(int i=0;i<=60;i++){
+            Sample t;t.ms=1000000ull+500*i;t.cpu=18;t.ghz=5.2;t.pkgW=79;
+            for(int j=0;j<32;j++)t.thread[j]=4+((i*(j+5)+7*j)%19)+(j<8?26:0);
+            t.ram.total=48600;t.ram.used=18600;t.ram.pct=38;
+            t.disk[0]={10240,0,NA,double(i%10==1?13:1)};t.nics[0]={1,51000,6500,100000,20000};
+            t.gpus.resize(2);
+            for(auto& g:t.gpus){
+                g.load=g.graphics=9+i%5;g.copy=0;g.shared=510;g.memory=10354;
+                g.enc.fill(0);g.dec.fill(0);g.temp=51;g.watts=158;
+                g.gpm.fill(0);g.gpm[DramBandwidth]=7+i%5;g.unit.fill(0);g.unit[0]=2+i%6;
+                g.gpmAt=g.detailAt=t.ms;g.hasGpm=g.collecting=true;
+                g.pins.available=g.pins.trustedNative=true;g.pins.totalAmps=12;g.pins.amps.fill(2);
+                g.pins.volts.fill(12.1);g.pins.totalWatts=145.2;
+            }
+            t.gpus[1].pins={};t.gpu=t.gpus.front();d.series.push_back(std::move(t));
+        }
+        auto& last=d.series.back();auto& g=last.gpus[0];
+        int width=1120,height=620;
+        auto hover=[&](Page page,float x,float y,const wchar_t* expected,const wchar_t* save=nullptr){
+            v.page=page;v.viewScale=width/1120.f;
+            v.mxPx=uiRoundPx(x*v.viewScale);v.myPx=uiRoundPx(y*v.viewScale);
+            v.mx=v.mxPx/v.viewScale;v.my=v.myPx/v.viewScale;
+            c.setDark(v.darkTheme);c.begin(width,int(lround(v.viewScale*height)));
+            v.logicalH=c.logicalHeight();
+            ReadoutTip tip;render(c,d,v,&tip);
+            bool ok=c.end();
+            if(save)ok&=c.save(dir+L"\\"+save+L".png");
+            const auto& r=tip.bounds;
+            const wstring detail=tip.title+L" "+tip.reason+L" "+tip.source+L" "+tip.action;
+            if(expected)ok&=bool(tip)&&!tip.reason.empty()&&!tip.source.empty()&&!tip.action.empty()&&
+                r.x>=0&&r.y>=0&&r.right()<=1120&&r.bottom()<=v.logicalH&&!r.has(v.mx,v.my)&&
+                detail.find(expected)!=wstring::npos;
+            else ok&=!tip;
+            for(const auto& line:c.clipped)if(detail.find(line)!=wstring::npos)ok=false;
+            if(!ok)fprintf(report,"hover page=%d x=%.1f y=%.1f expected=%s got=%s\n",int(page),x,y,
+                expected?utf8(expected).c_str():"no diagnostic",utf8(detail).c_str());
+            test(ok,("hover "+utf8(PageKeys[int(page)])+" "+(expected?utf8(expected):"healthy or covered")).c_str());
+            return tip;
         };
-        put(0,"GPU1 temperature",0,0,88);
-        put(1,"CPU1 temperature",128,0,99);
-        put(2,"CPU temperature",128,UINT32_MAX,49.625f);
-        test(read()==49.625&&read(9010)==49.625&&!good(read(9011))&&!good(read(8998)),
-             "MAHM v2: aggregate CPU only, Celsius, fresh sample including exact ten-second expiry boundary");
-        put(1,"CPU1 temperature",128,UINT32_MAX,99);
-        test(read()==49.625,"same-source global-labelled core before package cannot replace the aggregate CPU");
-        put(1,"CPU1 temperature",128,0,99);
-        Sample fromAb;
-        resolve(fromAb,[&]{return read();});
-        test(fromAb.cpuT==49.625&&!fromAb.aida&&fromAb.cpuThermometer==Sample::CpuThermometer::Afterburner,
-             "Afterburner supplies CPU without setting AIDA64 or changing power");
-        Sample mixed;mixed.aida=true;
-        resolve(mixed,[&]{return read();});
-        test(mixed.cpuT==49.625&&mixed.aida&&mixed.cpuThermometer==Sample::CpuThermometer::Afterburner,
-             "MAHM supplements AIDA64 with missing CPU temperature");
-        mixed.cpuT=62;int called=0;
-        resolve(mixed,[&]{++called;return NA;});
-        test(mixed.cpuT==62&&called==0&&mixed.cpuThermometer==Sample::CpuThermometer::Aida64,
-             "AIDA64 has priority without opening a fallback map");
-        bool bad=!good(parse(bytes.data(),31,9001))&&!good(parse(bytes.data(),bytes.size()-1,9001));
-        const auto base=head;
-        for(int i=0;i<6;i++) {
-            head=base;
-            if(i==0)head.signature=0xdead;
-            if(i==1)head.count=UINT32_MAX;
-            if(i==2)head.stride=1323;
-            if(i==3)head.headerSize=UINT32_MAX;
-            if(i==4)head.version=0x10000;
-            if(i==5)head.lastPoll=0;
-            bad=bad&&!good(read());
+        for(int scale:Widths) {
+            width=scale;
+            for(bool dark:{false,true}){
+                v.darkTheme=dark;
+                hover(Page::Home,1012,19,L"允许共享内存",scale==896&&!dark?L"tip-cpu-small":nullptr);
+                hover(Page::Home,222,155,L"TDIMMTS",scale==1328&&dark?L"tip-ram-dark":nullptr);
+                hover(Page::Home,222,237,L"THDD");
+            }
         }
-        head=base;
-        test(bad,"MAHM rejects invalid signature, layout, counts, truncation and missing timestamp");
-        bool filtered=true;
-        for(auto v:{0.f,-1.f,151.f,FLT_MAX,static_cast<float>(NAN)}) {
-            put(2,"CPU temperature",128,UINT32_MAX,v);
-            filtered=filtered&&!good(read());
+        width=1120;v.darkTheme=false;
+        hover(Page::Home,222,73,L"TCPU");
+        last.aidaState=AidaState::Denied;hover(Page::Cpu,553,524,L"拒绝");
+        last.aidaState=AidaState::Empty;hover(Page::Home,1010,20,L"仍为空");
+        last.aidaState=AidaState::Unreadable;hover(Page::Home,1010,20,L"完整");
+        last.aidaState=AidaState::Ready;last.aidaDiskTemps=true;
+        hover(Page::Disk,597,94,L"型号",L"tip-drive");
+        hover(Page::Ram,511,445,L"DIMM");
+        hover(Page::Cpu,734,592,L"CCD");
+        last.pkgW=NA;hover(Page::Cpu,563,579,L"EMI");hover(Page::Home,210,20,L"仅统计");
+        last.pkgW=79;last.disk[0].read=NA;
+        hover(Page::Disk,741,147,L"磁盘性能统计");
+        last.nics[0].down=NA;hover(Page::Net,403,136,L"IP Helper");
+        last.ghz=NA;hover(Page::Home,963,19,L"频率");last.ghz=5.2;
+        last.cpuT=61;hover(Page::Home,1012,19,nullptr);
+        hover(Page::Home,222,73,nullptr);
+        last.cpuT=NA;
+        const auto layout=computeHomeLayout(hw,v,&last,620);
+        auto module=[&](int id){return homeGpuModuleRect(layout.gpus.front(),id);};
+        auto rt=module(Ray),sm=module(Sm),tensor=module(Tensor),fp=module(Float32);
+        hover(Page::Home,tensor.x+12,tensor.y+7,nullptr);
+        hover(Page::Home,tensor.x+40,tensor.y+31,nullptr);
+        hover(Page::Gpu,1002,552,L"TGPU");
+        last.unassignedVramT=true;
+        auto unmatched=hover(Page::Gpu,1002,552,L"不能唯一",L"tip-unassigned");
+        test(unmatched.action.find(L"允许共享内存")==wstring::npos,"unassigned multi-GPU sensor does not ask to enable sharing");
+        last.unassignedVramT=false;
+        g.watts=NA;hover(Page::Home,1050,layout.gpus[0].y,L"板卡功耗");g.watts=158;
+        g.temp=NA;hover(Page::Home,1094,layout.gpus[0].y,L"核心温度");g.temp=51;
+        g.pins={};hover(Page::Home,585,layout.gpus[0].y+24,L"NVAPI");
+        g.pins=last.gpu.pins;g.pins.trustedNative=false;g.pins.volts.fill(NA);
+        hover(Page::Home,585,layout.gpus[0].y+24,L"电压");
+        g.pins=last.gpu.pins;
+        for(auto& t:d.series){
+            auto& gpu=t.gpus[0];gpu.unit[3]=NA;gpu.unit[2]=NA;gpu.gpm[TensorPipe]=NA;gpu.gpm[Fp32]=NA;
         }
-        put(2,"CPU temperature",128,UINT32_MAX,65);
-        bytes[32+2*stride+261]='F';filtered=filtered&&!good(read());
-        put(2,"CPU temperature",128,1,65);filtered=filtered&&!good(read());
-        put(2,"CPU temperature",0,UINT32_MAX,65);filtered=filtered&&!good(read());
-        put(2,"CPU1 temperature",128,UINT32_MAX,65);filtered=filtered&&!good(read());
-        test(filtered,"MAHM rejects GPU, per-core, Fahrenheit, invalid and unavailable values");
-        Sample missing; resolve(missing,[]{return NA;});
-        test(!good(missing.cpuT)&&missing.cpuThermometer==Sample::CpuThermometer::None,
-             "no temperature or stale producer never reuses a previous reading");
+        g.pmIssue=CounterIssue::Permission;g.status=L"硬件计数器需管理员权限";g.collecting=false;
+        g.gpmIssues[TensorPipe]=CounterIssue::Unsupported;g.gpmIssues[Fp32]=CounterIssue::Unsupported;
+        v.elevated=false;
+        hover(Page::Home,rt.x+20,rt.y+7,L"管理员身份重启");
+        hover(Page::Home,rt.x+50,rt.y+30,L"启动与权限",L"tip-permission");
+        hover(Page::Home,tensor.x+20,tensor.y+10,L"管理员");
+        auto gpm=hover(Page::Home,fp.x+30,fp.y+29,L"GPM");
+        test(gpm.reason.find(L"权限")==wstring::npos,"per-metric GPM failure is independent of a CUPTI permission failure");
+        hover(Page::Home,sm.x+40,sm.y+22,nullptr);
+        v.elevated=true;
+        hover(Page::Home,rt.x+20,rt.y+27,L"已是管理员");
+        v.profile=SensorMode::Windows;hover(Page::Home,rt.x+20,rt.y+28,L"显卡采样");
+        v.profile=SensorMode::Gpm;hover(Page::Home,rt.x+20,rt.y+28,L"轻量常开");
+        v.profile=SensorMode::Full;g.pmIssue=CounterIssue::Busy;
+        hover(Page::Home,rt.x+23,rt.y+29,L"其他采集");
+        v.slots[0]=Ray;g.pmIssue=CounterIssue::Runtime;g.status=L"无法加载 CUPTI";
+        hover(Page::Gpu,389,113,L"Setup-NVIDIA.cmd",L"tip-runtime");
+        v.gpuGrid=true;hover(Page::Gpu,808,187,L"CUPTI");v.gpuGrid=false;
+        v.darkTheme=true;height=1120;
+        auto dual=computeHomeLayout(hw,v,&last,1120);
+        if(dual.gpus.size()>=2){
+            auto rect=homeGpuModuleRect(dual.gpus[1],Ray);
+            auto& secondary=last.gpus[1];secondary.unit[3]=NA;secondary.pmIssue=CounterIssue::Busy;
+            hover(Page::Home,rect.x+34,rect.y+24,L"其他采集",L"tip-secondary");
+        }else test(false,"two devices in extended view");
+        v.darkTheme=false;height=620;
+        v.elevated=false;v.procSnap.atMs=1;v.procRows.emplace_back();v.procRows[0].name=L"Test";
+        hover(Page::Processes,779,82,L"管理员",L"tip-network");
+        hover(Page::Processes,699,82,L"I/O 合计");
+        hover(Page::Processes,936,82,L"专用显存");
+        hover(Page::Processes,859,82,L"GPU 引擎");
+        v.elevated=true;hover(Page::Processes,775,52,L"内核事件");
+        v.procSnap.etwActive=true;v.procRows[0].netBps=0;hover(Page::Processes,775,83,nullptr);
+        v.startupSnap.items.emplace_back();v.startupSnap.items[0].name=L"Example";v.startupOrder={0};
+        hover(Page::Startup,554,83,L"发布者");hover(Page::Startup,956,83,L"目标");
+        v.samplingFailed=true;hover(Page::Home,1012,19,nullptr);
+        v.samplingFailed=false;v.shutdownDeadline=GetTickCount64()+30000;v.pinDrillActive=true;
+        hover(Page::Home,1012,19,nullptr);
+        v.shutdownDeadline=0;v.pinDrillActive=false;v.attribution=true;
+        hover(Page::Home,1012,19,L"CPU 温度");
+        v.attribution=false;hover(Page::Home,-1,-1,nullptr);
     }
     {
         const auto checks=verifyProcMetaCache(dir);

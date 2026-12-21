@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "readout_help.h"
 #include <numeric>
 
 // 基准逻辑宽度为 1120；最小逻辑高度 620，可向下自由拉伸（sx == sy == width/1120）。
@@ -14,7 +15,9 @@ Rect threadRect(int i,bool detail,int count,float y,float h) {
 }
 const GpuData& sampleGpu(const Sample& s,int idx) {
     if(idx>=0&&size_t(idx)<s.gpus.size())return s.gpus[idx];
-    return s.gpu;
+    if(idx==0&&s.gpus.empty())return s.gpu;
+    static const GpuData empty;
+    return empty;
 }
 Color gpuStroke(const GpuInfo& info,const ThemePalette& pal) {
     if(info.kind==GpuKind::Npu)return pal.npuColor;
@@ -260,9 +263,8 @@ Rect homeGpuModuleRect(const HomeGpuBox& box,int idx) {
 
 namespace {
 using Fn=std::function<double(const Sample&)>;
-bool detailed(int id){return id==Ray||id==Dram||id==Fma||id==Compute||id==Pixel||id==Vertex;}
-bool directGpm(int id){return id==Bandwidth||id==Occupancy||id==Float32||id==Float16||id==Float64||
-                            id==IntMath||id==Flow||id==Jpg;}
+bool detailed(int id){return readout::needsPm(id);}
+bool directGpm(int id){return id!=Sm&&id!=Tensor&&readout::gpmSlot(id)>=0;}
 const wchar_t* helpFor(int id) {
     switch(id) {
         case Ray:return L"光线求交与遍历单元活跃周期";
@@ -352,6 +354,30 @@ struct Painter {
     const ThemePalette& pal;
     float lh;
     wstring hint;
+    ReadoutTip issue;
+    bool over(Rect r) const {return r.has(v.mx,v.my);}
+    bool first() const {return d.series.size()<2||s.gap;}
+    const GpuInfo* gpuInfo(int gi) const {
+        return gi>=0&&size_t(gi)<hw.gpus.size()?&hw.gpus[gi]:nullptr;
+    }
+    void explain(ReadoutTip t) {issue=std::move(t);}
+    void unavailable(Rect area,readout::SystemItem item) {
+        if(over(area))explain(readout::system(item,first()));
+    }
+    // The summary is a single right-aligned label. Locate the actual text instead
+    // of assuming equal-width cells when the values switch to dashes.
+    int summaryPart(float end,float y,const wstring& text) {
+        if(!over({end-330,y-14,336,28}))return -1;
+        auto left=end-c.textWidth(text,17,Number);
+        if(v.mx<left-7)return -1;
+        int part=0;
+        auto split=text.find(L"     ");
+        while(split!=wstring::npos){
+            if(v.mx<left+c.textWidth(text.substr(0,split+2),17,Number))break;
+            ++part;split=text.find(L"     ",split+5);
+        }
+        return part;
+    }
     float hx=0,hy=0;
     vector<D2D1_POINT_2F> points;
     Painter(Canvas& canvas,const Display& data,const View& view):
@@ -442,13 +468,23 @@ struct Painter {
             }
             c.text(empty,a,11,pal.quiet,Normal,Center);
         }
-        if(!thumb&&good(nearVal)&&nearDist<max(5.f,1.1f*a.w*nearStep/float(span))) {
+        if(hot&&!thumb&&(points.empty()||!good(fn(s)))) {
+            if(id>=0)explain(readout::module(id,gpuInfo(gpuIdx),sampleGpu(s,gpuIdx),v,first()));
+            else {
+                using I=readout::SystemItem;
+                auto item=v.page==Page::Disk?I::DiskIo:v.page==Page::Net?I::Network:
+                    v.page==Page::Ram?I::Memory:I::Cpu;
+                explain(readout::system(item,first()&&!(item==I::Network&&hw.nics.empty())));
+            }
+        } else if(!thumb&&good(nearVal)&&nearDist<max(5.f,1.1f*a.w*nearStep/float(span))) {
             c.line(nearX,a.y,nearX,a.bottom(),stroke,1,.75f);
             c.dot(nearX,nearY,3.2f,pal.bg);c.dot(nearX,nearY,2.2f,stroke);
             auto val=suffix==L"/s"?rate(nearVal):suffix==L"%"?percentText(nearVal,true):
                      suffix==L"MB"?integer(nearVal)+L" MB":number(nearVal,2)+suffix;
             auto ago=s.ms-min(s.ms,nearTime);
             tip((ago>=100?fmt(L"%.1f 秒前",ago/1000.):wstring(L"当前"))+L"    "+label+L"    "+val);
+        } else if(hot&&!thumb&&!points.empty()){
+            tip(L"此处没有历史样本 · 启动、暂停或切换采集后，曲线将从新样本继续");
         }
     }
     void legend(float x,float y,float limit,const wstring& name,int size,Color ink,Face face,int smallest=10) {
@@ -512,7 +548,7 @@ struct Painter {
         if(pe.valid) {
             double avgV=0;int vc=0;
             for(double vv:p.volts)if(good(vv)){avgV+=vv;vc++;}
-            avgV=vc?avgV/vc:12.0;
+            const auto voltage=vc==int(PinCount)?fmt(L"%.2fV",avgV/vc):dash();
             if(lv==PinLevel::Critical) {
                 barBg=0x2D070B;barBd=0xFF3B30;badgeBg=0xE52521;badgeInk=0xFFFFFF;statusInk=0xFF8A80;
                 statusText=pe.openCircuit?fmt(L"P%d高危 · P%d疑似虚接",pe.maxPin+1,pe.minPin+1):
@@ -526,9 +562,9 @@ struct Painter {
                 else statusText=fmt(L"过流 P%d %.2fA",pe.maxPin+1,pe.maxAmps);
             } else if(lv==PinLevel::Warm) {
                 barBg=pal.pinWarmBg;barBd=pal.pinWarmBd;badgeBg=pal.pinWarmBadgeBg;badgeInk=pal.pinWarmBadgeInk;statusInk=pal.pinWarmStatusInk;
-                statusText=fmt(L"%.1fA · %.2fV · 偏高",good(p.totalAmps)?p.totalAmps:0.,avgV);
+                statusText=fmt(L"%.1fA · %s · 偏高",good(p.totalAmps)?p.totalAmps:0.,voltage.c_str());
             } else {
-                statusText=fmt(L"%.1fA · %.2fV · 正常",good(p.totalAmps)?p.totalAmps:0.,avgV);
+                statusText=fmt(L"%.1fA · %s · 正常",good(p.totalAmps)?p.totalAmps:0.,voltage.c_str());
             }
         }
         c.box({x,y,w,h},barBg,4);
@@ -581,6 +617,13 @@ struct Painter {
             }
         }
         txt(x+w-statusW-4,y+2,statusW,h-4,statusText,11,statusInk,Strong,Right,9);
+        if(over({x,y,w,h})) {
+            bool volts=std::all_of(p.volts.begin(),p.volts.end(),good);
+            if(!pe.valid||!volts)explain(readout::pins(pe.valid));
+            else if(!p.trustedNative&&!v.pinDrillActive)
+                explain({L"16Pin 备用读数",L"未取得经过验证的原生针脚读数。仅显示和提醒。",L"AIDA64 共享内存",
+                         L"检查夜神板卡和 NVIDIA NVAPI I²C 驱动。备用读数不会触发自动降功耗或关机。"});
+        }
     }
 
     void windowControls() {
@@ -633,9 +676,13 @@ struct Painter {
             c.box(pwrRect,pHot?pal.switchHotBg:pal.switchBg,4);
             c.border(pwrRect,pHot?pal.cyan:pal.switchBd,4);
             txt(pwrRect.x,pwrRect.y,pwrRect.w,pwrRect.h,pStr,12,pHot?pal.switchHotInk:pal.ink,Number,Center,9);
-        } else if(warn) {
+        } else {
             Rect wr={r.right()-58.f,r.y+6.f,58.f,19.f};
-            txt(wr.x,wr.y,wr.w,wr.h,L"采样受限",11,pal.amber,Normal,Right,9);
+            txt(wr.x,wr.y,wr.w,wr.h,warn?L"采样受限":L"— W",11,warn?pal.amber:pal.quiet,Normal,Right,9);
+            if(over(wr)) {
+                if(warn)explain(readout::module(!pg.hasGpm?Sm:Ray,gpuInfo(v.resolvedGpu(hw,0)),pg,v,first()));
+                else explain(readout::package(s));
+            }
         }
         if(pwrRect.w>0&&pwrRect.has(v.mx,v.my)) {
             if(pw.fromPsu()) {
@@ -656,6 +703,18 @@ struct Painter {
                     tip(fmt(L"核心总功耗 %.0f W = %s   ·   不含主板/外设与电源效率损耗",pw.watts,parts.c_str()));
                 else
                     tip(fmt(L"仅显卡合计 %.0f W（%s，未读到 CPU 功耗）",pw.watts,parts.c_str()));
+                if(!pw.hasCpu) {
+                    auto t=readout::package(s);
+                    t.title=L"仅统计 GPU 功耗";
+                    explain(std::move(t));
+                } else {
+                    for(size_t i=0;i<hw.gpus.size();i++)if(hw.gpus[i].kind==GpuKind::Discrete&&
+                        (i>=s.gpus.size()||!good(s.gpus[i].watts))){
+                        auto t=readout::graphicsSensor(s,&hw.gpus[i],true);
+                        t.title=L"未计入 "+hw.gpus[i].shortLabel+L" 的功耗";
+                        explain(std::move(t));break;
+                    }
+                }
             }
         }
     }
@@ -712,7 +771,11 @@ struct Painter {
                 f=[](auto& a){return a.ram.pct;};
             } else if(e.page==Page::Disk) {
                 int k=e.subIndex;col=pal.green;fill=pal.driveFill;
-                if(k>=int(hw.disk.size())){txt(x,y+10,212,50,L"无物理磁盘",13,pal.quiet);continue;}
+                if(k>=int(hw.disk.size())){
+                    txt(x,y+10,212,50,L"无物理磁盘",13,pal.quiet);
+                    if(hot)explain(readout::system(readout::SystemItem::Storage));
+                    continue;
+                }
                 auto& z=hw.disk[k];heat=s.disk[k].temp;
                 label=fmt(L"磁盘 %u (%s)",z.index,z.drive.c_str());model=z.model;
                 reading=z.kind+L" ("+z.bus+L")    "+percentText(s.disk[k].active);
@@ -767,6 +830,34 @@ struct Painter {
                 txt(x+68,y+55,148,17,L"接收   "+bandwidth(dn),12,pal.netDnTxt,Normal,Left,9);
             } else txt(x+68,y+46,148,23,reading,14,pal.plain,Number,Left,10);
             if(hot&&v.my<y+22)tip(model);
+            if(hot) {
+                using I=readout::SystemItem;
+                const bool graph=v.mx<x+65&&v.my>=y+24;
+                const bool bottom=v.my>=y+45&&!graph;
+                const bool missingGraph=graph&&(!good(f(s))||points.empty());
+                const bool tempArea=v.mx>=x+162&&v.my>=y+20&&v.my<y+46;
+                if(e.page==Page::Cpu){
+                    if(tempArea&&!good(heat))explain(readout::cpuTemp(s));
+                    else if(missingGraph||(bottom&&!good(s.cpu)))explain(readout::system(I::Cpu,first()));
+                    else if(bottom&&!good(s.ghz))explain(readout::system(I::Speed,first()));
+                } else if(e.page==Page::Ram){
+                    if(tempArea&&!good(heat))explain(readout::dimm(s));
+                    else if(v.my<y+22&&(model.empty()||model.find(L"Unknown")!=wstring::npos))explain(readout::system(I::Firmware));
+                    else if(missingGraph||(bottom&&(!good(s.ram.used)||!good(s.ram.total)||!good(s.ram.pct))))explain(readout::system(I::Memory));
+                } else if(e.page==Page::Disk){
+                    if(tempArea&&!good(heat))explain(readout::driveTemp(s,s.disk[e.subIndex]));
+                    else if(missingGraph||(bottom&&!good(s.disk[e.subIndex].active)))explain(readout::system(I::DiskIo,first()));
+                    else if(bottom&&hw.disk[e.subIndex].bus.empty())explain(readout::system(I::Storage));
+                } else if(e.page==Page::Net){
+                    if(missingGraph||hw.nics.empty()||(!graph&&v.my>=y+39&&!good(f(s))))
+                        explain(readout::system(I::Network,first()&&!hw.nics.empty()));
+                } else if(e.page==Page::Gpu){
+                    const auto& g=sampleGpu(s,e.subIndex);
+                    if(tempArea&&!good(heat))explain(readout::graphicsSensor(s,gpuInfo(e.subIndex),false));
+                    else if(missingGraph||(bottom&&!good(g.load)))explain(readout::wddm(L"GPU 利用率",first()));
+                    else if(bottom&&!good(g.memory)&&!good(g.shared))explain(readout::wddm(L"显存"));
+                }
+            }
         }
         if(sl.scrollable) {
             c.clearClip();
@@ -795,6 +886,66 @@ struct Painter {
     }
     void metric(float x,float y,float w,const wstring& label,const wstring& value,int size=24) {
         metric(x,y,w,label,value,pal.ink,size);
+    }
+    // Fit the text with the same GDI font and scale as the live chart. Keep
+    // English identifiers together and never cover the cursor or window edges.
+    void drawIssue() {
+        const float maxText=390.f;
+        vector<std::pair<int,wstring>> rows;
+        float width=300;
+        auto split=[&](int field,const wstring& value){
+            auto token=[](wchar_t c){return (c>=L'a'&&c<=L'z')||(c>=L'A'&&c<=L'Z')||
+                (c>=L'0'&&c<=L'9')||c==L'-'||c==L'_'||c==L'.';};
+            for(size_t from=0;from<value.size();) {
+                const size_t end=min(value.find(L'\n',from),value.size());
+                if(end==from){++from;continue;}
+                size_t left=from+1,right=end;
+                if(c.textWidth(value.substr(from,end-from),13,Normal)<=maxText)left=right;
+                while(left<right){
+                    auto mid=(left+right+1)/2;
+                    if(c.textWidth(value.substr(from,mid-from),13,Normal)<=maxText)left=mid;
+                    else right=mid-1;
+                }
+                auto stop=left;
+                if(stop<end){
+                    while(stop>from&&token(value[stop])&&token(value[stop-1]))--stop;
+                    if(stop==from)stop=left;
+                    if(stop>from+1&&wcschr(L"，。！？、」）…",value[stop]))--stop;
+                    if(stop>from+1&&value[stop-1]==L'「')--stop;
+                }
+                auto row=value.substr(from,stop-from);
+                width=max(width,c.textWidth(row,13,Normal)+73);
+                rows.emplace_back(field,std::move(row));
+                from=value.find_first_not_of(L" \n",stop);
+            }
+        };
+        split(0,issue.reason);split(1,issue.source);split(2,issue.action);
+        width=max(width,c.textWidth(issue.title,15,Strong)+42);
+        const float height=55+20.f*rows.size();
+        const float ceiling=v.attribution?creditBoundsFor(lh).y-8.f:lh-8.f;
+        float x=std::clamp(v.mx-22.f,8.f,1112.f-width);
+        float y=v.my+22.f;
+        if(y+height>ceiling)y=v.my-height-15.f;
+        y=std::clamp(y,8.f,max(8.f,ceiling-height));
+        issue.bounds={x,y,width,height};
+        c.box({x,y+3,width,height},0x000000,7,.12f);
+        c.box(issue.bounds,pal.tipBg,7);c.border(issue.bounds,pal.tipBd,7);
+        const Color accent=v.darkTheme?0x75D5FF:0x92E1FF;
+        c.box({x+14,y+11,3,15},accent,1);
+        txt(x+25,y+5,width-36,26,issue.title,15,pal.tipInk,Strong);
+        c.line(x+14,y+34,x+width-14,y+34,pal.tipBd,1);
+        const wchar_t* keys[]={L"原因",L"来源",L"操作"};
+        int prev=-1;
+        float top=y+38;
+        for(const auto& row:rows) {
+            if(row.first!=prev) {
+                if(prev>=0)top+=4;
+                txt(x+14,top,38,20,keys[row.first],12,accent,Strong);
+                prev=row.first;
+            }
+            txt(x+54,top,width-66,20,row.second,13,pal.tipInk);
+            top+=20;
+        }
     }
     void overlay() {
         if(v.samplingFailed) {
@@ -895,6 +1046,8 @@ struct Painter {
         plot({x,y+labelHeight,w,max(10.f,cell.h-labelHeight)},
              [id,gpuIdx](const Sample& q){return moduleValue(sampleGpu(q,gpuIdx),id);},
              name,stroke,fill,top,big?12:8,big?10:6,id,false,isMem?L"MB":L"%",0,gpuIdx);
+        if(over(cell)&&(!good(current)||(isMem&&!(top>0))||points.empty()))
+            explain(readout::module(id,info,g,v,first()));
     }
     const PinPower& effectivePins(int gi) const {
         if(v.pinDrillActive&&v.drillGpu==gi&&v.drillPins.available)return v.drillPins;
@@ -904,6 +1057,10 @@ struct Painter {
         auto hl=computeHomeLayout(hw,v,&s,lh);
         auto meta=percentText(s.cpu)+L"     "+unit(s.ghz,L" GHz",2)+L"     "+temp(s.cpuT);
         mainGroup(hl.cpuY,hl.cpuY+hl.cpuH,L"CPU",hw.cpu,meta,pal.cpuTitle,true);
+        const int cpuPart=summaryPart(1023.f,hl.cpuY,meta);
+        if(cpuPart==0&&!good(s.cpu))explain(readout::system(readout::SystemItem::Cpu,first()));
+        if(cpuPart==1&&!good(s.ghz))explain(readout::system(readout::SystemItem::Speed,first()));
+        if(cpuPart==2&&!good(s.cpuT))explain(readout::cpuTemp(s));
         processorPlots(false,hl.cpuY+20.f,max(80.f,hl.cpuH-30.f));
 
         v.switcherRects.fill({});
@@ -921,6 +1078,10 @@ struct Painter {
             else if(info&&info->kind==GpuKind::Npu){badge=L"NPU";bBg=pal.npuFill;bInk=pal.npuTitle;}
             Rect sw=mainGroup(box.y,box.y+box.h,titleStr,modelStr,metricsStr,
                       info?gpuTitleColor(*info,pal):pal.gpuTitle,false,multiGpu,badge,bBg,bInk);
+            const int part=summaryPart(RightX-1,box.y,metricsStr);
+            if(part==0&&!good(g.load))explain(readout::wddm(L"GPU 利用率",first()));
+            if(part==1&&!good(g.watts))explain(readout::graphicsSensor(s,info,true));
+            if(part==2&&!good(g.temp))explain(readout::graphicsSensor(s,info,false));
             if(multiGpu&&box.slotIndex>=0&&size_t(box.slotIndex)<MaxGpus)v.switcherRects[box.slotIndex]=sw;
             if(box.hasPinBar)pinBar(gi,X,box.y+16.f,W,false);
             for(int i=0;i<int(box.modules.size());i++) {
@@ -945,10 +1106,19 @@ struct Painter {
         metric(X+258,footY+34,92,L"温度",temp(s.cpuT),thermal(s.cpuT,pal.ink,pal),25);
         metric(X,footY+96,226,L"正常运行时间",uptime(s.ms),pal.ink,20);
         metric(X+258,footY+96,106,L"封装功耗",unit(s.pkgW,L" W"),pal.ink,20);
+        if(!good(s.cpu))unavailable({X,footY+34,111,54},readout::SystemItem::Cpu);
+        if(!good(s.ghz))unavailable({X+120,footY+34,130,54},readout::SystemItem::Speed);
+        if(!good(s.cpuT)&&over({X+258,footY+34,92,54}))explain(readout::cpuTemp(s));
+        if(!good(s.pkgW)&&over({X+258,footY+96,106,54}))explain(readout::package(s));
+        if(!hw.baseMHz)unavailable({X+370,footY+31,204,27},readout::SystemItem::Speed);
+        if(hw.isAmdCpu&&(!good(s.ccd1)||!good(s.ccd2))&&over({X+370,footY+118,204,27}))
+            explain(readout::aida(s,L"CCD 温度",L"TCCD1 / TCCD2",L"对应 CCD 温度",
+                L"没有收到全部 CCD 温度。单 CCD 处理器不会有第二组读数。"));
+        if(!good(s.cpu))unavailable({X+566,footY+27,275,28},readout::SystemItem::Cpu);
         const wstring k3=hw.isAmdCpu?L"CCD 1 / 2":L"物理核数";
         const wstring v3=hw.isAmdCpu?(temp(s.ccd1)+L" / "+temp(s.ccd2)):to_wstring(hw.cores);
         const wstring keys[]={L"基准速度",L"内核 / 线程",L"进程",k3};
-        const wstring vals[]={unit(hw.baseMHz/1000.,L" GHz",2),fmt(L"%u / %u",hw.cores,hw.threads),
+        const wstring vals[]={hw.baseMHz?unit(hw.baseMHz/1000.,L" GHz",2):dash(),fmt(L"%u / %u",hw.cores,hw.threads),
              to_wstring(d.processes),v3};
         for(int i=0;i<4;i++){
             txt(X+370,footY+31.f+i*29,89,27,keys[i],13,pal.muted);
@@ -968,6 +1138,8 @@ struct Painter {
         wstring titleStr=info?info->shortLabel:wstring(L"GPU");
         wstring modelStr=info?info->name:hw.gpu;
         mainGroup(19,bottomY,titleStr,modelStr,bus(g,info),info?gpuTitleColor(*info,pal):pal.gpuTitle,true);
+        if((!info||info->kind!=GpuKind::Npu)&&(!g.gen||!g.width))
+            unavailable({945,5,82,28},readout::SystemItem::Pcie);
         if(v.gpuGrid){
             HomeGpuBox fake{};
             fake.gpuIndex=gi;fake.y=19.f;fake.h=bottomY-19.f;fake.hasPinBar=hasPin;fake.cols=5;
@@ -1005,11 +1177,23 @@ struct Painter {
         float statY=max(footY+26.f,bottomY-95.f);
         metric(X,statY,119,L"利用率",percentText(g.load,true),pal.ink,23);
         metric(X+123,statY,144,L"专用显存",unit(g.memory/1024,L" GB",2),pal.ink,23);
-        metric(X+279,statY,151,L"共享显存",integer(g.shared)+L" MB",pal.ink,23);
+        metric(X+279,statY,151,L"共享显存",good(g.shared)?integer(g.shared)+L" MB":dash(),pal.ink,23);
         metric(X+431,statY,122,L"板卡功耗",unit(g.watts,L" W"),pal.ink,23);
         metric(X+574,statY,110,L"核心温度",temp(g.temp),thermal(g.temp,pal.ink,pal),23);
         metric(X+714,statY,120,L"显存温度",temp(g.memTemp),thermal(g.memTemp,pal.ink,pal),23);
-        if(Rect{X,statY-2,119,58}.has(v.mx,v.my))tip(L"Windows 报告的最忙引擎占用率");
+        if(over({X,statY-2,119,58})){
+            if(good(g.load))tip(L"Windows 报告的最忙引擎占用率");
+            else explain(readout::wddm(L"GPU 利用率",first()));
+        }
+        if(!good(g.memory)&&over({X+123,statY,144,54}))explain(readout::wddm(L"专用显存"));
+        if(!good(g.shared)&&over({X+279,statY,151,54}))explain(readout::wddm(L"共享显存"));
+        if(!good(g.watts)&&over({X+431,statY,122,54}))explain(readout::graphicsSensor(s,info,true));
+        if(!good(g.temp)&&over({X+574,statY,110,54}))explain(readout::graphicsSensor(s,info,false));
+        if(!good(g.memTemp)&&over({X+714,statY,120,54}))explain(readout::graphicsSensor(s,info,false,true));
+        if(info&&info->isNvidia&&over({X,bottomY-32.f,510,28})){
+            if(v.activeMode()>=SensorMode::Full&&!g.collecting)explain(readout::module(Ray,info,g,v,first()));
+            else if(v.activeMode()>=SensorMode::Gpm&&!g.hasGpm)explain(readout::module(Occupancy,info,g,v,first()));
+        }
         wstring infoLine=g.status;
         if(g.collecting)infoLine+=L"    ·    光追与着色器每 "+intervalText(g.detailMs)+L"采集";
         txt(X,bottomY-32.f,510,28,infoLine,13,pal.muted,Normal,Left,10);
@@ -1022,6 +1206,8 @@ struct Painter {
         wstring model=hw.ram.empty()?L"物理内存":hw.ram[0].model;
         unsigned speed=hw.ram.empty()?0:hw.ram[0].mt;
         title(L"内存",model,unit(hw.installed/1024,L" GB")+L"   /   "+(speed?fmt(L"%u MT/s",speed):dash()),pal.blue);
+        using I=readout::SystemItem;
+        if(!speed||!good(hw.installed))unavailable({798,5,228,28},I::Firmware);
         const float chartH=177.f+min(90.f,extra*0.25f);
         for(int i=0;i<2;i++) {
             float bx=X+426*i,x=bx+16;
@@ -1030,6 +1216,7 @@ struct Painter {
             legend(x,57,175,i?L"已用物理内存":L"内存使用率",15,pal.plain,Strong);
             txt(x+184,68,199,30,i?integer(m.used)+L" MB":unit(m.pct,L"%",2),21,tint,Number,Right);
             Fn f=i?Fn([](auto& a){return a.ram.used;}):Fn([](auto& a){return a.ram.pct;});
+            if(!good(f(s)))unavailable({bx,49,415,55},I::Memory);
             double range=i?max(256.,m.total*.0025):100.;
             double low=i?max(0.,floor((m.used-range*.5)/64)*64):0,high=i?low+range:100;
             if(i) {
@@ -1044,9 +1231,13 @@ struct Painter {
         group({X,compY,W,118});
         legend(X+16,compY,154,L"内存组合",15,pal.plain,Strong);
         txt(X+144,compY+9,685,27,L"可用  "+integer(m.available)+L" MB      已提交  "+integer(m.commit)+L" / "+integer(m.limit)+
-            L" MB      硬件保留  "+integer(hw.installed-m.total)+L" MB",13,pal.plain,Normal,Right,10);
+            L" MB      硬件保留  "+integer(good(hw.installed)&&good(m.total)?hw.installed-m.total:NA)+L" MB",13,pal.plain,Normal,Right,10);
         double parts[]={m.active,m.modified,m.standby,m.free};
         const wchar_t* titles[]={L"使用中",L"已修改",L"备用",L"空闲"};
+        if(!good(m.available)||!good(m.commit)||!good(m.limit)||!good(m.total))
+            unavailable({X+144,compY+9,685,27},I::Memory);
+        else if(!good(hw.installed)||hw.installed<m.total)unavailable({X+595,compY+9,234,27},I::Firmware);
+        if(!good(m.cache)||!good(m.paged)||!good(m.nonpaged))unavailable({X+17,compY+89,812,23},I::Memory);
         const Color colors[]={pal.blue,pal.rose,pal.memStandby,pal.memFree};
         float start=X+17;
         for(int i=0;i<4;i++) {
@@ -1058,6 +1249,10 @@ struct Painter {
             }
             c.dot(x+4,compY+71,3.5f,colors[i]);
             txt(x+15,compY+58,191,26,titles[i]+wstring(L"  ")+integer(parts[i])+L" MB",14,pal.plain);
+            if(!good(parts[i])) {
+                unavailable({x,compY+58,203,26},I::Memory);
+                unavailable({X+17,compY+40,812,15},I::Memory);
+            }
         }
         txt(X+17,compY+89,812,23,L"已缓存  "+integer(m.cache)+L" MB       分页池  "+integer(m.paged)+L" MB       非分页池  "+
             integer(m.nonpaged)+L" MB",13,pal.muted);
@@ -1068,6 +1263,10 @@ struct Painter {
         legend(X+16,botTop,130,L"内存条",15,pal.plain,Strong);
         txt(X+165,botTop+4,114,29,fmt(L"%zu 条已安装",hw.ram.size()),13,pal.muted,Normal,Right);
         size_t maxSticks=min<size_t>(hw.ram.size(),size_t(max(2,int((botH-36)/78))));
+        if(!maxSticks) {
+            txt(X+16,botTop+41,263,23,L"未读取到内存条规格",13,pal.muted);
+            unavailable({X,botTop,295,botH},I::Firmware);
+        }
         for(size_t i=0;i<maxSticks;i++) {
             auto& stick=hw.ram[i];float y=botTop+36.f+78*i;
             if(i)c.line(X+16,y-4,X+279,y-4,pal.frame);
@@ -1075,7 +1274,14 @@ struct Painter {
             double dt=i<4?m.temp[i]:NA;
             txt(X+192,y,87,25,temp(dt),18,thermal(dt,pal.blue,pal,65),Number,Right);
             txt(X+16,y+22,263,24,stick.model,14,pal.ink,Number,Left,10);
-            txt(X+16,y+44,263,23,stick.slot+fmt(L"   /   %u MT/s",stick.mt),12,pal.muted,Normal,Left,10);
+            txt(X+16,y+44,263,23,stick.slot+(stick.mt?fmt(L"   /   %u MT/s",stick.mt):L"   /   —"),12,pal.muted,Normal,Left,10);
+            if(!good(dt)&&over({X+192,y,87,25})) {
+                if(i<4)explain(readout::dimm(s));
+                else explain({L"内存条温度",L"此版本最多映射四个内存温度传感器。",L"AIDA64 传感器",
+                    L"请在 AIDA64 的「计算机 → 传感器」页查看其他内存条。"});
+            } else if((stick.mt==0||stick.slot.empty()||stick.model.empty()||stick.model==L"DIMM"||
+                       stick.model.find(L"Unknown")!=wstring::npos)&&over({X+16,y+22,263,46}))
+                explain(readout::system(I::Firmware));
         }
         float bx=X+307,x=bx+16;
         group({bx,botTop,534,botH});
@@ -1083,6 +1289,7 @@ struct Painter {
         int visibleRows=max(5,int((botH-75)/26));
         const int n=int(d.apps.size()),offset=std::clamp(v.scroll,0,max(0,n-visibleRows));
         txt(x+194,botTop+5,310,25,n?fmt(L"%d – %d / %d    ·    滚轮翻阅",offset+1,min(n,offset+visibleRows),n):L"读取中",12,pal.muted,Normal,Right);
+        if(!n)unavailable({x,botTop,504,botH},I::Processes);
         txt(x,botTop+37,171,23,L"进程名",13,pal.muted);
         txt(x+171,botTop+37,57,23,L"进程数",12,pal.muted,Normal,Right);
         txt(x+229,botTop+37,138,23,v.byCommit?L"专用工作集":L"专用工作集 ↓",13,v.byCommit?pal.muted:pal.amber,Normal,Right);
@@ -1112,7 +1319,8 @@ struct Painter {
         wstring alias=size_t(ni)<hw.nics.size()?hw.nics[ni].alias:hw.nicAlias;
         double spd=size_t(ni)<hw.nics.size()?hw.nics[ni].speed:hw.nicSpeed;
         uint64_t targetLuid=size_t(ni)<hw.nics.size()?hw.nics[ni].luid:0;
-        title(L"网络",name,alias+L"   /   "+unit(spd/1e9,L" Gbps",1),pal.blue);
+        title(L"网络",name,alias+L"   /   "+(spd>0?unit(spd/1e9,L" Gbps",1):dash()),pal.blue);
+        if(!targetLuid||!good(spd)||spd==0)unavailable({X,5,760,28},readout::SystemItem::Network);
         const float cardH=(lh-8.f-57.f-24.f-12.f)/2.f;
         for(int i=0;i<2;i++) {
             float y=57.f+(cardH+24.f)*i,x=X+20;
@@ -1139,6 +1347,9 @@ struct Painter {
             txt(x,y+183,89,25,L"网卡累计",13,pal.muted);
             double tot=ni<int(MaxNics)?(i?s.nics[ni].txTotal:s.nics[ni].rxTotal):(i?s.txTotal:s.rxTotal);
             txt(x+88,y+181,138,29,volume(tot),17,pal.plain,Number,Right);
+            if(over({x,y+10,235,202})&&
+               ((!good(fn(s))&&v.my<y+109)||(!good(peakV)&&v.my<y+180)||(!good(tot)&&v.my>=y+180)))
+                explain(readout::system(readout::SystemItem::Network,first()&&targetLuid));
             c.line(x+250,y+21,x+250,y+cardH-26,pal.frame);
             float gx=x+275;
             txt(gx,y+12,250,25,L"实时速率",13,pal.muted);
@@ -1150,7 +1361,10 @@ struct Painter {
     }
     void disks() {
         title(L"磁盘",fmt(L"%zu 块物理磁盘",hw.disk.size()),L"读取    /    写入",pal.green);
-        if(hw.disk.empty()){txt(X,220,W,60,L"未检测到物理磁盘",20,pal.muted,Normal,Center);return;}
+        if(hw.disk.empty()){
+            txt(X,220,W,60,L"未检测到物理磁盘",20,pal.muted,Normal,Center);
+            unavailable({X,36,W,lh-48},readout::SystemItem::Storage);return;
+        }
         int perPage=max(3,int((lh-66.f)/188.f));
         int first=std::clamp(v.scroll,0,max(0,int(hw.disk.size())-perPage));
         for(int i=0;i<perPage&&first+i<int(hw.disk.size());i++) {
@@ -1160,9 +1374,14 @@ struct Painter {
             legend(x,y,500,disk.model,17,pal.plain,Number,11);
             txt(x,y+22,260,31,fmt(L"磁盘 %u   ·   %s",disk.index,disk.drive.c_str()),18,pal.ink,Strong);
             txt(x+263,y+20,75,32,temp(a.temp),21,thermal(a.temp,pal.green,pal,63),Number,Right);
-            const auto cap=disk.bytes>=1e12?unit(disk.bytes/1e12,L" TB",2):unit(disk.bytes/1e9,L" GB",1);
+            if(!good(a.temp)&&over({x+263,y+20,75,32}))explain(readout::driveTemp(s,a));
+            if(disk.bytes<=0||disk.bus.empty()||disk.kind==L"磁盘")
+                unavailable({x,y+64,336,32},readout::SystemItem::Storage);
+            if(disk.bytes<=0)unavailable({x,y+109,160,25},readout::SystemItem::Storage);
+            if(!good(a.active))unavailable({x+145,y+109,191,25},readout::SystemItem::DiskIo);
+            const auto cap=disk.bytes<=0?dash():disk.bytes>=1e12?unit(disk.bytes/1e12,L" TB",2):unit(disk.bytes/1e9,L" GB",1);
             txt(x,y+67,336,27,disk.kind+L"  /  "+disk.bus+L"  ·  "+cap,15,pal.plain,Strong);
-            txt(x,y+109,336,25,integer(disk.bytes/MiB)+L" MB      活动时间  "+percentText(a.active,true),13,pal.muted,Number);
+            txt(x,y+109,336,25,(disk.bytes>0?integer(disk.bytes/MiB):dash())+L" MB      活动时间  "+percentText(a.active,true),13,pal.muted,Number);
             c.line(x+350,y+18,x+350,y+145,pal.frame);
             for(int j=0;j<2;j++) {
                 float ax=x+368+j*226;
@@ -1172,6 +1391,8 @@ struct Painter {
                 txt(ax,y+12,68,30,label,14,color,Strong);
                 txt(ax+64,y+10,144,33,rate(f(s)),19,pal.ink,Number,Right,14);
                 auto peakV=peak(f);
+                if(!good(f(s)))unavailable({ax,y+10,208,38},readout::SystemItem::DiskIo);
+                if(!good(peakV))unavailable({ax,y+125,209,26},readout::SystemItem::DiskIo);
                 double high=ceiling(max(1024.,peakV)/1024)*1024;
                 plot({ax,y+48,208,74},f,disk.drive+L" "+label,color,j?pal.writeFill:pal.driveFill,high,10,7,-1,false,L"/s");
                 txt(ax,y+127,209,24,L"峰值  "+rate(peakV),12,pal.muted);
@@ -1210,6 +1431,16 @@ struct Painter {
         wstring summary=fmt(L"CPU %s   内存 %s   %s",
                             percentText(s.cpu).c_str(),percentText(s.ram.pct).c_str(),vramSummary.c_str());
         mainGroup(19,bottomY,L"进程",modelStr,summary,pal.cyan,true);
+        if(over({706,5,319,28})) {
+            if(!good(s.cpu))explain(readout::system(readout::SystemItem::Cpu,first()));
+            else if(!good(s.ram.pct))explain(readout::system(readout::SystemItem::Memory));
+            else if(totalDiscrete==0||readableDiscrete!=totalDiscrete) {
+                auto t=readout::vram(totalDiscrete>0);
+                if(readableDiscrete>0)t.reason=L"部分独立显卡未返回整卡显存用量，合计只包含有读数的卡。";
+                else if(totalDiscrete&&snap.vramSupported)t.reason=L"无法取得整卡数据，当前显示进程专用显存合计。";
+                explain(std::move(t));
+            }
+        }
 
         static constexpr float ColW[ProcColCount]={246.f,62.f,86.f,84.f,84.f,62.f,88.f,108.f};
         static constexpr const wchar_t* ColTitle[ProcColCount]={
@@ -1221,6 +1452,20 @@ struct Painter {
 
         const Rect hdr=procHeaderRect();
         const Rect tbl=procTableRect(lh);
+        auto columnIssue=[&](int col,const ProcFlatRow* row) {
+            if(!snap.atMs){explain(readout::system(readout::SystemItem::Processes));return;}
+            if(row&&row->stale){
+                explain({L"已结束的进程",L"选择期间列表已冻结，这一行不再更新。",L"Windows 进程快照",
+                    L"释放鼠标和 Ctrl 并取消选择，等待下一次刷新。"});
+            } else if((col==3||col==4)&&!snap.etwActive)explain(readout::perProcess(col==3,v.elevated));
+            else if(col==4&&row&&!good(row->netBps))
+                explain({L"进程网络速率",L"本轮没有可用于计算速率的事件区间。",L"Windows 内核事件跟踪 (ETW)",
+                    L"等待下一轮采集，或重新打开「进程」页。"});
+            else if(col==6&&(!snap.vramSupported||(row&&!good(row->vramMB))))explain(readout::vram(totalDiscrete>0));
+            else if((col==5||col==7)&&!snap.enginesReady)explain(readout::wddm(L"进程 GPU 引擎"));
+            else if(col==7&&row&&row->gpuEngine.empty())tip(L"Windows 未报告达到 0.05% 的活动引擎，空闲时留空");
+            else if(col==2&&row&&!good(row->memMB))explain(readout::system(readout::SystemItem::Memory));
+        };
         c.box(hdr,pal.tblHeadBg,4);
         c.line(hdr.x,hdr.bottom(),hdr.right(),hdr.bottom(),pal.frame,1);
 
@@ -1238,8 +1483,8 @@ struct Painter {
                 sorted?pal.cyan:(hot?pal.ink:pal.muted),Strong,ColAlign[col],9);
             if(hot) {
                 if(col==6)tip(L"点击排序 · 仅显示显卡本地物理 VRAM 实际驻留量（不含共享系统内存）");
-                else if(col==4&&!snap.etwActive)tip(L"点击排序 · 开启免 UAC 管理员启动可解锁每进程实时网络速率");
                 else tip(L"点击按「"+wstring(ColTitle[col])+L"」排序（点击「进程名」恢复三大类分组）");
+                columnIssue(col,nullptr);
             }
             cx+=ColW[col];
         }
@@ -1280,6 +1525,7 @@ struct Painter {
         c.setClip(tbl);
         if(rows.empty()) {
             txt(tbl.x,tbl.y+tbl.h*0.35f,tbl.w,28,snap.atMs?L"暂无进程数据":L"正在采集本机进程快照…",14,pal.muted,Normal,Center);
+            unavailable(tbl,readout::SystemItem::Processes);
         } else {
             for(int i=0;i<visibleRows+1&&offset+i<totalRows;i++) {
                 const auto& row=rows[offset+i];
@@ -1374,7 +1620,7 @@ struct Painter {
                 txt(vx+4.f,rr.y,ColW[4]-8.f,rr.h,fmtNet(row.netBps),12,
                     (good(row.netBps)&&row.netBps>=6250)?pal.ink:pal.quiet,Number,Right,9);
                 vx+=ColW[4];
-                txt(vx+4.f,rr.y,ColW[5]-8.f,rr.h,fmt(L"%.1f%%",row.gpuPct),12,
+                txt(vx+4.f,rr.y,ColW[5]-8.f,rr.h,snap.enginesReady?fmt(L"%.1f%%",row.gpuPct):dash(),12,
                     row.gpuPct>=0.05?pal.purple:pal.quiet,Number,Right,9);
                 vx+=ColW[5];
                 txt(vx+4.f,rr.y,ColW[6]-8.f,rr.h,fmtMB(row.vramMB),12,
@@ -1389,6 +1635,11 @@ struct Painter {
                     if(!row.exePath.empty())info+=L"  ·  "+row.exePath;
                     else if(row.isProtected)info+=L"  ·  系统受保护进程";
                     tip(info);
+                    float left=rr.x;
+                    for(int col=0;col<ProcColCount;++col){
+                        left+=ColW[col];
+                        if(v.mx<left){columnIssue(col,&row);break;}
+                    }
                 }
             }
         }
@@ -1429,7 +1680,9 @@ struct Painter {
         } else {
             wstring rightFoot=snap.etwActive
                 ? L"按需采集中 · 切离本页自动休眠"
-                : L"普通权限：网络列需管理员模式解锁";
+                : v.elevated?L"ETW 未就绪 · 磁盘为系统 I/O":L"普通权限 · 网络需管理员，磁盘为系统 I/O";
+            if(!snap.etwActive&&over({tbl.right()-290.f,footY,290.f,19.f}))
+                explain(readout::perProcess(false,v.elevated));
             txt(tbl.right()-290.f,footY,290.f,19.f,rightFoot,11,snap.etwActive?pal.quiet:pal.amber,Normal,Right,9);
         }
     }
@@ -1485,6 +1738,7 @@ struct Painter {
         if(totalRows==0) {
             txt(tbl.x,tbl.y+tbl.h*0.35f,tbl.w,28,
                 snap.loading?L"正在扫描开机启动项…":L"未发现开机启动应用",14,pal.muted,Normal,Center);
+            unavailable(tbl,readout::SystemItem::Startup);
         } else {
             for(int i=0;i<visibleRows+1&&offset+i<totalRows;i++) {
                 int idx=v.startupOrder[offset+i];
@@ -1532,12 +1786,25 @@ struct Painter {
                 vx+=ColW[3];
 
                 wstring loc=!it.exePath.empty()?it.exePath:it.command;
-                txt(vx+6.f,rr.y,ColW[4]-12.f,rr.h,loc,11,pal.quiet,Normal,Left,0,true);
+                txt(vx+6.f,rr.y,ColW[4]-12.f,rr.h,loc.empty()?dash():loc,11,pal.quiet,Normal,Left,0,true);
 
                 if(hot) {
                     wstring detail=it.name+L"  ["+stText+L"]  ·  "+(it.command.empty()?it.exePath:it.command);
                     if(it.needsAdmin&&!v.elevated)detail+=L"  （系统级项，修改需管理员权限）";
                     tip(detail);
+                    const float publisherX=rr.x+ColW[0], stateX=publisherX+ColW[1];
+                    if(v.mx>=publisherX&&v.mx<stateX&&it.publisher.empty())
+                        explain({L"启动项发布者",L"没有可读的公司名称。文件可能没有填写此字段。",
+                            L"应用文件版本信息 / Windows 应用包",
+                            L"检查原文件「属性 → 详细信息」或应用包信息。无需安装监控软件。"});
+                    else if(v.mx>=stateX&&v.mx<stateX+ColW[2]&&it.policyLocked)
+                        explain({L"启动状态受限",L"系统策略限制了此项，或无法可靠确认它的状态。",
+                            L"Windows StartupApproved / 应用启动任务",
+                            L"点击「刷新」重新核对。若仍受限制，请检查应用设置和系统策略。"});
+                    else if(v.mx>=vx&&(!it.pathValid||loc.empty()||!it.shortcutVerified))
+                        explain({L"启动项目标",L"未能确认目标路径或快捷方式，当前可能只显示启动命令。",
+                            L"Windows 启动目录 / 注册表 / 应用清单",
+                            L"检查快捷方式和应用安装位置，再点击「刷新」。"});
                 }
             }
         }
@@ -1751,7 +2018,8 @@ uint32_t View::activeGpuMask(const Display& d) const {
     return m;
 }
 
-void render(Canvas& c,const Display& d,const View& v) {
+void render(Canvas& c,const Display& d,const View& v,ReadoutTip* shown) {
+    if(shown)*shown={};
     const float lh=c.logicalHeight();
     const auto& pal=paletteFor(v.darkTheme);
     auto credit=[&](){
@@ -1809,6 +2077,10 @@ void render(Canvas& c,const Display& d,const View& v) {
     }
     // M12/P1-A：高危倒计时与采集异常持续告警浮层优先于署名与普通提示条，绝不被遮挡
     if(v.samplingFailed||v.shutdownDeadline){c.flushText();paint.overlay();}
-    else if(v.attribution)credit();
+    else if(paint.issue&&(!v.attribution||!creditBoundsFor(lh).has(v.mx,v.my))&&v.banner.empty()) {
+        c.flushText();paint.drawIssue();
+        if(shown)*shown=paint.issue;
+        if(v.attribution)credit();
+    } else if(v.attribution)credit();
     else if(!paint.hint.empty()||!v.banner.empty()){c.flushText();paint.overlay();}
 }

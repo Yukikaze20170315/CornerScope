@@ -127,6 +127,7 @@ struct ProcSnapshot {
     uint64_t sessionGen = 0;    // P0-B：标识本快照归属的采样代次，可严格证明新帧来自新重启线程而非旧线程尾帧
     int totalProcesses = 0;
     bool etwActive = false;     // 实时 ETW 正在健康消费
+    bool enginesReady = false;  // A valid interval is required before displaying 0%.
     bool vramSupported = false; // 存在已确认的独立显卡且物理显存计数器可用
     double totalCpuPct = 0.0;
     double totalMemPct = 0.0;

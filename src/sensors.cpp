@@ -1210,20 +1210,27 @@ wstring cleanModel(wstring s) {
 void parseAidaXml(Sample& s,const Hardware& h,const std::string& xml);
 void readAida(Sample& s,const Hardware& h) {
     Handle source(OpenFileMappingW(FILE_MAP_READ,FALSE,L"AIDA64_SensorValues"));
-    if(!source.valid())return;
+    if(!source.valid()) {
+        const auto error=GetLastError();
+        s.aidaState=error==ERROR_FILE_NOT_FOUND?AidaState::Missing:
+            error==ERROR_ACCESS_DENIED?AidaState::Denied:AidaState::Unreadable;
+        return;
+    }
     auto p=(const char*)MapViewOfFile(source.h,FILE_MAP_READ,0,0,0);
-    if(!p)return;
-    MEMORY_BASIC_INFORMATION info{};std::string xml;
+    if(!p){s.aidaState=GetLastError()==ERROR_ACCESS_DENIED?AidaState::Denied:AidaState::Unreadable;return;}
+    MEMORY_BASIC_INFORMATION info{};std::string xml;bool readable=false;
     if(VirtualQuery(p,&info,sizeof(info))) {
         auto cap=min<size_t>(info.RegionSize,1<<20);
         auto n=strnlen(p,cap);
-        if(n<cap)xml.assign(p,n);
+        if(n<cap){xml.assign(p,n);readable=true;}
     }
     UnmapViewOfFile(p);
+    if(!readable){s.aidaState=AidaState::Unreadable;return;}
     parseAidaXml(s,h,xml);
 }
 
 void parseAidaXml(Sample& s,const Hardware& h,const std::string& xml) {
+    s.aidaState=xml.empty()?AidaState::Empty:AidaState::NoValues;
     if(xml.empty())return;
     // AIDA64 的序号不保证与 Windows/NVML 顺序一致。多卡时只接受唯一的完整型号匹配，
     // 不猜测“GPU1”等通用标签。NPU 不接收 GPU 传感器数据。
@@ -1251,14 +1258,21 @@ void parseAidaXml(Sample& s,const Hardware& h,const std::string& xml) {
         auto end=xml.find("<id>",pos+4); if(end==std::string::npos)end=xml.size();
         auto id=field(xml,"id",pos,end),v=field(xml,"value",pos,end);
         auto start=pos;pos=end;
-        if(v.empty()||id.empty())continue;
+        if(id.empty())continue;
+        const bool isCpu=id=="TCPU"||id=="TCPUDIO";
+        if(v.empty()){if(isCpu)s.aidaCpuInvalid=true;continue;}
         std::replace(v.begin(),v.end(),',','.');
         char* tail=nullptr;double x=strtod(v.c_str(),&tail);
-        if(tail==v.c_str()||!good(x)||(*tail && !isspace((unsigned char)*tail)))continue;
-        s.aida=true;
+        const bool parsed=tail!=v.c_str();
+        while(*tail&&isspace(static_cast<unsigned char>(*tail)))++tail;
+        if(!parsed||!good(x)||*tail) {
+            if(isCpu)s.aidaCpuInvalid=true;
+            continue;
+        }
+        s.aida=true;s.aidaState=AidaState::Ready;
+        if(isCpu){cpu_thermal::record(s,id=="TCPUDIO",x);continue;}
         if(id[0]=='T'&&(x<=0||x>150))continue;
-        if(id=="TCPU"||(id=="TCPUDIO"&&!good(s.cpuT)))s.cpuT=x;
-        else if(id=="TCCD1")s.ccd1=x;
+        if(id=="TCCD1")s.ccd1=x;
         else if(id=="TCCD2")s.ccd2=x;
         else if(id=="PCPUPKG")s.pkgW=x;
         else if(id=="PPSUOUT"&&x>=5.0&&x<=5000.0){s.psuW=x;s.psuSource=PowerSource::PsuOutput;}
@@ -1273,6 +1287,9 @@ void parseAidaXml(Sample& s,const Hardware& h,const std::string& xml) {
             if(gi<s.gpus.size()) {
                 if(id.size()==5&&!good(s.gpus[gi].temp))s.gpus[gi].temp=x;
                 else if(id.substr(5)=="MEM"&&!good(s.gpus[gi].memTemp))s.gpus[gi].memTemp=x;
+            } else if(gpuCount>1) {
+                if(id.size()==5)s.unassignedGpuT=true;
+                else if(id.substr(5)=="MEM")s.unassignedVramT=true;
             }
         } else if(id.size()>=8&&id.rfind("SGPU",0)==0&&isdigit((unsigned char)id[4])&&id.substr(5)=="CLK") {
             size_t gi=gpuFor(id[4],start,end);
@@ -1280,6 +1297,7 @@ void parseAidaXml(Sample& s,const Hardware& h,const std::string& xml) {
         } else if(id.size()==5&&id.rfind("PGPU",0)==0&&isdigit((unsigned char)id[4])) {
             size_t gi=gpuFor(id[4],start,end);
             if(gi<s.gpus.size()&&!good(s.gpus[gi].watts))s.gpus[gi].watts=x;
+            else if(gi>=s.gpus.size()&&gpuCount>1)s.unassignedGpuW=true;
         } else if(id.size()==7&&(id[0]=='C'||id[0]=='V')&&id.compare(1,3,"GPU")==0&&
                   isdigit((unsigned char)id[4])&&id[5]=='P'&&id[6]>='1'&&id[6]<='6') {
             size_t gi=gpuFor(id[4],start,end);size_t pi=size_t(id[6]-'1');
@@ -1287,9 +1305,23 @@ void parseAidaXml(Sample& s,const Hardware& h,const std::string& xml) {
                 if(id[0]=='C')aidaPinA[gi][pi]=x;else aidaPinV[gi][pi]=x;
             }
         } else if(id.rfind("THDD",0)==0&&id.find("TS")==std::string::npos) {
+            s.aidaDiskTemps=true;
             auto key=cleanModel(wide(field(xml,"label",start,end),CP_ACP));
-            for(size_t i=0;i<h.disk.size()&&i<MaxDisks;i++)
-                if(!key.empty()&&cleanModel(h.disk[i].model)==key)s.disk[i].temp=x;
+            if(key.empty())continue;
+            // A model label alone cannot identify either member of an identical pair.
+            size_t found=MaxDisks;
+            for(size_t i=0;i<h.disk.size()&&i<MaxDisks;i++) {
+                if(cleanModel(h.disk[i].model)!=key)continue;
+                auto& disk=s.disk[i];
+                if(found!=MaxDisks||good(disk.temp)||disk.ambiguousTemp) {
+                    if(found!=MaxDisks){
+                        s.disk[found].temp=NA;
+                        s.disk[found].ambiguousTemp=true;
+                    }
+                    disk.temp=NA;disk.ambiguousTemp=true;
+                } else disk.temp=x;
+                found=i;
+            }
         }
     }
     // H06：若某张 GPU 未能走原生 I2C 读到 16Pin，但 AIDA64 提供了合理范围内的 CGPUxP1..6，仅作显示与提醒回退（trustedNative=false，绝不触发自动降功耗/关机）。
@@ -1351,7 +1383,6 @@ struct Reader::Impl {
         }
         counters.sample(s,hw);cpu.sample(s,hw.threads);mem.sample(s.ram);
         nics.sample(s,hw,dt);gpus.sample(s,hw,dt);readAida(s,hw);emi.sample(s);
-        cpu_thermal::resolve(s,cpu_thermal::readAfterburner);
         if(withApps&&(!appTick||s.ms-appTick>=4750)){mem.processes();appTick=s.ms;}
         if(!withApps&&appTick){
             appTick=0;vector<BYTE>().swap(mem.scratch);vector<AppMem>().swap(mem.apps);

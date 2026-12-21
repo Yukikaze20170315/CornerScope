@@ -438,4 +438,9 @@ public:
     void drawRgba16(float x,float y,const uint32_t* bgra16,float size=15.f);
     void icon(int id,float x,float y,Color c);
 };
-void render(Canvas& c,const Display& d,const View& v);
+struct ReadoutTip {
+    wstring title, reason, source, action;
+    Rect bounds{};
+    explicit operator bool() const {return !title.empty();}
+};
+void render(Canvas& c,const Display& d,const View& v,ReadoutTip* shown=nullptr);

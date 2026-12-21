@@ -9,7 +9,7 @@ CornerScope 是一款轻量原生 Windows x64 桌角性能监控与任务管理�
 
 [**下载 Windows x64 成品（v4.0.0）**](https://github.com/Yukikaze20170315/CornerScope/releases/download/v4.0.0/CornerScope-4.0.0-win-x64.zip) · [下载源码](https://github.com/Yukikaze20170315/CornerScope/releases/download/v4.0.0/CornerScope-4.0.0-source.zip) · [发行说明与校验文件](https://github.com/Yukikaze20170315/CornerScope/releases/tag/v4.0.0)
 
-4.0.0 是面向日常主力替代任务管理器的重大版本升级：新增 **「进程」**（含专属独立显卡物理 VRAM 显存列、管理员按需无冲突系统 ETW 磁盘/网络速率、框选/多选/冻结与安全重启资源管理器）和 **「启动」**（与任务管理器双向互通）两大页面；新增 **多 GPU / 核显 / NPU 通用枚举与底边向下自由拉伸自动展开**；新增 **华硕夜神 16Pin 原生 I2C 逐针电流监控与四档安全保护**；新增 **Windows 原生 EMI 整机核心总功耗**、**MSI Afterburner CPU 温度自动回退**、**完整深色模式** 以及可选的 **管理员免 UAC 开机自启与一次授权永久免 UAC 启动**。
+**4.1 开发版**　鼠标停在横线、空图表或受限读数上，即可查看原因、数据来源和设置路径。CPU、内存条与磁盘温度统一从 AIDA64 读取。上方下载和以下截图对应已发布的 4.0.0。
 
 **深色模式 · 双显卡**　RTX 5090 和 RTX 5060 Ti 在同一条时间轴上分别显示引擎负载。
 
@@ -23,7 +23,7 @@ CornerScope 是一款轻量原生 Windows x64 桌角性能监控与任务管理�
 - **高速「进程」页（`进程`）。** 按名称排序自动严格划分为「应用 / 后台进程 / Windows 进程」三大类；支持按 **进程名、CPU、内存、磁盘、网络、GPU、专属 GPU 显存（仅统计独立显卡物理本地专用 VRAM 驻留量）、GPU 引擎** 8 列排序；支持单击、`Ctrl` 多选、`Shift` 连选、左键拖拽框选（含边缘自动滚动）、操作/按住 `Ctrl` 自动冻结顺序、展开子进程、安全结束任务（保护系统关键进程与自身/子进程）、单选桌面 `explorer.exe` 自动切换为「重新启动」（含失败独立恢复按钮）及打开文件位置。管理员模式下按需开启无冲突系统内核 ETW 实时采集物理磁盘与网络速率，切离进程页立即自动休眠停止。
 - **「启动应用」页（`启动`）。** 枚举 HKCU/HKLM/32 位 `Run` 注册表项、用户/公共启动文件夹与商店 UWP/MSIX `StartupTask`（原生 `XmlLite` 解析），读写系统原版 `StartupApproved` 与 UWP `State`，启用/禁用结果与 Windows 任务管理器双向同步，自动识别并保护策略锁定项与无效快捷方式。
 - **深色模式与免 UAC 管理员启动。** 支持浅色、深色、跟随 Windows 系统三种主题，自动适配窗口深色边框与暗色 16Pin 告警条。右键 **「启动与权限」** 可选配置管理员免 UAC 开机自启与一次 UAC 授权后双击永久免 UAC 管理员启动（基于 Task Scheduler 2.0 与受保护托管目录 `C:\Program Files\CornerScope\` 及跨进程原子交接，无需修改程序兼容属性）。
-- **多来源 CPU 温度。** 优先读取 AIDA64 共享内存（`TCPU` / `TCPUDIO`），无 AIDA64 或无有效读数时自动回退读取同会话内已运行的 **MSI Afterburner** 共享内存（`CPU temperature`）。
+- **读数缺失提示**　总览、侧栏、详情页和表格会按实际采样状态提供指引，区分尚未采到数据、权限受限、组件缺失、设备不支持和型号无法匹配。有效的 0% 会正常保留。
 
 [各项读数说明](docs/guide.zh-CN.md#显卡读数)
 
@@ -39,23 +39,23 @@ CornerScope 是一款轻量原生 Windows x64 桌角性能监控与任务管理�
 
 1. 下载上面的 **Windows x64 成品**，完整解压整个目录，运行 `CornerScope.exe`（无需开发工具，界面为简体中文）。[完整使用说明](docs/guide.zh-CN.md)
 2. 左上角切换 **总览 / 进程 / 启动**，点击左栏查看具体硬件详情，拖拽窗口底边向下拉伸。右键任意位置可调整刷新间隔、历史时长、显卡采样档位、主题、16Pin 保护与可选自启权限。按 **Esc** 返回总览。
-3. 要查看 6 项额外的 NVIDIA CUPTI 底层计数器（RT / FMA / 着色器 / DRAM 活跃度），可沿用已安装的 CUDA 13.5（或 13.2），或运行一次 **`Setup-NVIDIA.cmd`** 从 NVIDIA 官方下载并 SHA-256 校验 17.6 MB 的 CUPTI 13.5.76 归档补齐 `nvperf_host.dll`。持久开启 CUPTI 会关闭部分显卡时钟门控（参考机 RTX 5090 约增加 40–80 W 板卡功耗）；如更看重省电，可随时切换「轻量常开（NVML GPM）」（19 项显卡指标，零额外硬件采样功耗）。
-4. 除 Windows 原生 EMI 与 NVML 外，如需完整温度或传感器，可运行另行授权的 [AIDA64](https://www.aida64.com/downloads)（启用共享内存）或 MSI Afterburner（提供 CPU 温度回退）。附带的两份 SensorPanel `.spzip` 布局均为可选项。
+3. 要查看 6 项额外的 NVIDIA CUPTI 底层计数器（RT / FMA / 着色器 / DRAM 活跃度），可沿用已安装的 CUDA 13.5（或 13.2），或运行一次 **`Setup-NVIDIA.cmd`** 从 NVIDIA 官方下载并 SHA-256 校验 17.6 MB 的 CUPTI 13.5.76 归档补齐 `nvperf_host.dll`。持久开启 CUPTI 会关闭部分显卡时钟门控（参考机 RTX 5090 约增加 40–80 W 板卡功耗）；如更看重省电，可随时切换「轻量常开（NVML GPM）」（19 项显卡指标，释放 CUPTI 会话）。
+4. 如需 CPU、内存条、硬盘或显存温度，启动 [AIDA64](https://www.aida64.com/downloads)，进入「文件 → 设置 → 硬件监视工具 → 外部程序」，勾选「允许共享内存」和所需传感器，点击「应用」。[数据来源与排查](docs/guide.zh-CN.md#缺少读数时)
 
-## 参考电脑上的性能开销
+## 4.0.0 参考电脑上的性能开销
 
 在参考电脑（Windows 11 x64、锐龙 9 9950X3D、96 GB 内存、RTX 5090、驱动 621.40、CUDA 13.5.1 / CUPTI 13.5.76）1328 × 735、500 毫秒刷新下实测：
 
 - **全项常开总览（61 秒独立实测，窗口 + 采集进程合计）：** 平均整机 CPU 仅 **0.043%**，连续 122 / 122 帧零断层，重绘 P95 **2.64 ms**，进程写入 0 B。
 - **日常跨页切换（107 秒切换 36 次总览 / 进程 / 启动）：** 平均整机 CPU **0.124%**，重绘 P95 **5.43 ms**，每次离开进程页均确认 ETW 彻底停止。
 - **常规桌面常驻实测（60 秒，全项 500 ms + 期间开启进程页 ETW）：** 平均整机 CPU **0.335%**（最高 5 秒窗口 0.546%），归属本程序的 GPU 引擎占用为 0.000%。
-- **四档自动化回归与双卡实机验证：** 系统监控（539）、轻量常开（540）、全项常开（541）、全项分时（541）全部 0 失败；另在无 AIDA64 的双卡机（RTX 5090 + RTX 5060 Ti + Afterburner）上通过实机 CPU 温度、双卡身份匹配与 16Pin 原生读数验证。
+- **4.0.0 验证范围**　系统、轻量、全项、分时四档检查均通过，并在双卡机上核对了显卡归属与原生六针读数。
 
 [详细实测数据、边界与方法](docs/measurements.zh-CN.md)
 
 ## 兼容性
 
-实测环境涵盖 **Windows 11 x64 单卡机**（锐龙 9 9950X3D、96 GB、ROG Astral RTX 5090、AIDA64 Extreme 8.20.8100）与 **双卡机**（锐龙 9 9950X3D、48 GB、ROG Astral RTX 5090 + RTX 5060 Ti、MSI Afterburner、无 AIDA64）。CPU 读取覆盖单个 Windows 处理器组（最多 64 个逻辑处理器）。原生 16Pin I2C 读数仅适用于具备对应硬件传感器的华硕夜神显卡，其他显卡自动隐藏 16Pin 状态条。AMD / Intel 显卡及 NPU 通过 Windows DXCore / WDDM 展示基础指标。横线（`—`）表示当前无可用读数。
+实测环境涵盖 **Windows 11 x64 单卡机**（锐龙 9 9950X3D、96 GB、ROG Astral RTX 5090、AIDA64 Extreme 8.20.8100）与 **双卡机**（锐龙 9 9950X3D、48 GB、ROG Astral RTX 5090 + RTX 5060 Ti）。CPU 读取覆盖单个 Windows 处理器组（最多 64 个逻辑处理器）。原生 16Pin I2C 读数仅适用于具备对应硬件传感器的华硕夜神显卡，其他显卡自动隐藏 16Pin 状态条。AMD / Intel 显卡及 NPU 通过 Windows DXCore / WDDM 展示基础指标。横线（`—`）表示当前无可用读数。
 
 [编译步骤与硬件适配位置](docs/guide.zh-CN.md#编译与适配) · [English guide](docs/guide.md)
 
@@ -65,4 +65,4 @@ CornerScope 是一款轻量原生 Windows x64 桌角性能监控与任务管理�
 
 **盗版の雪風酱（Yukikaze20170315）** · 项目维护者 / CornerScope project maintainer · [项目网址](https://github.com/Yukikaze20170315/CornerScope)
 
-项目原创部分采用 [AAL 署名保障许可证](LICENSE)。二次发布时须保留[经过 GPG 签名的许可文本](LICENSE.asc)，并在启动时醒目展示署名。参阅[签名验证](docs/guide.zh-CN.md#验证发行包)和[第三方声明](THIRD_PARTY_NOTICES.md)。NVIDIA 组件、AIDA64 与 MSI Afterburner 各自遵循原许可。
+项目原创部分采用 [AAL 署名保障许可证](LICENSE)。二次发布时须保留[经过 GPG 签名的许可文本](LICENSE.asc)，并在启动时醒目展示署名。参阅[签名验证](docs/guide.zh-CN.md#验证发行包)和[第三方声明](THIRD_PARTY_NOTICES.md)。NVIDIA 组件与 AIDA64 各自遵循原许可。

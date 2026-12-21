@@ -3,8 +3,8 @@
 101 ICON "CornerScope.ico"
 102 RCDATA "author.jpg"
 1 VERSIONINFO
- FILEVERSION 4,0,0,0
- PRODUCTVERSION 4,0,0,0
+ FILEVERSION 4,1,0,0
+ PRODUCTVERSION 4,1,0,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS 0x40004L
@@ -16,12 +16,12 @@ BEGIN
     BLOCK "080404b0"
     BEGIN
       VALUE "FileDescription", "CornerScope 桌面性能监控\0"
-      VALUE "FileVersion", "4.0.0.0\0"
+      VALUE "FileVersion", "4.1.0.0\0"
       VALUE "LegalCopyright", "Copyright (c) 2026 盗版の雪風酱（Yukikaze20170315）\0"
       VALUE "InternalName", "CornerScope\0"
       VALUE "OriginalFilename", "CornerScope.exe\0"
       VALUE "ProductName", "CornerScope\0"
-      VALUE "ProductVersion", "4.0.0.0\0"
+      VALUE "ProductVersion", "4.1.0.0\0"
     END
   END
   BLOCK "VarFileInfo"
