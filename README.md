@@ -11,7 +11,9 @@ A native Windows x64 desktop performance monitor and lightweight task manager th
 
 Version 4.0.0 expands CornerScope from a single-GPU corner monitor into a full multi-GPU, light/dark, low-overhead performance and task utility: adding **Processes** (with a dedicated physical VRAM column and on-demand kernel ETW disk/network rates) and **Startup apps** tabs, **multi-GPU / iGPU / NPU** discovery with **vertical drag-to-expand**, **ROG Astral 16-pin native I2C per-pin monitoring and four-tier safety protection**, **estimated system power** via native Windows EMI, **MSI Afterburner** shared-memory CPU temperature fallback, **dark mode**, and optional **UAC-free elevated autostart / launch** via Windows Task Scheduler.
 
-![CornerScope v4.0 overview showing top navigation, total power pill, 32 CPU thread charts, ROG Astral 16-pin per-pin current bar, and 25 GPU metrics](assets/overview.png)
+**Dark mode · Dual GPUs**　The RTX 5090 and RTX 5060 Ti each have their own engine charts on the same timeline.
+
+![Dark mode · Dual GPUs](assets/dual-gpu-dark.png)
 
 ## What you can see and manage
 
@@ -23,7 +25,15 @@ Version 4.0.0 expands CornerScope from a single-GPU corner monitor into a full m
 - **Dark mode & UAC-free elevation.** Switch between Light, Dark and Follow Windows theme (`DWM` dark frame aware). Optional right-click **启动与权限** menu configures silent elevated logon autostart and one-time-UAC elevated launching using Windows Task Scheduler 2.0 and a protected `C:\Program Files\CornerScope\` copy with atomic process handoff.
 - **Flexible thermal sources.** Reads CPU temperature from AIDA64 shared memory (`TCPU` / `TCPUDIO`) first and automatically falls back to a running **MSI Afterburner** shared-memory instance (`MAHMSharedMemory`) in the same session when AIDA64 is absent.
 
-[Dark mode & 16-pin critical drill](assets/dark-16pin.png) · [Dark CPU detail](assets/cpu.png) · [Multi-GPU / iGPU / NPU vertical layout](assets/multi-gpu.png) · [GPU grid](assets/gpu-grid.png) · [Metric guide](docs/guide.md#reading-the-gpu-charts)
+[GPU metric guide](docs/guide.md#reading-the-gpu-charts)
+
+**Light mode · Single GPU**　The overview shows 32 logical processors, 25 RTX 5090 metrics, and temperatures for memory and three drives.
+
+![Light mode · Single GPU](assets/single-gpu-light.png)
+
+**ROG Astral 16-pin alert drill**　The drill simulates 13.20 A on pin 3 to demonstrate the warning and countdown. The drill does not shut down the PC.
+
+![ROG Astral 16-pin alert drill](assets/astral-16pin-drill.png)
 
 ## Getting started
 

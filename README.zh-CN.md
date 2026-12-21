@@ -11,7 +11,9 @@ CornerScope 是一款轻量原生 Windows x64 桌角性能监控与任务管理�
 
 4.0.0 是面向日常主力替代任务管理器的重大版本升级：新增 **「进程」**（含专属独立显卡物理 VRAM 显存列、管理员按需无冲突系统 ETW 磁盘/网络速率、框选/多选/冻结与安全重启资源管理器）和 **「启动」**（与任务管理器双向互通）两大页面；新增 **多 GPU / 核显 / NPU 通用枚举与底边向下自由拉伸自动展开**；新增 **华硕夜神 16Pin 原生 I2C 逐针电流监控与四档安全保护**；新增 **Windows 原生 EMI 整机核心总功耗**、**MSI Afterburner CPU 温度自动回退**、**完整深色模式** 以及可选的 **管理员免 UAC 开机自启与一次授权永久免 UAC 启动**。
 
-![CornerScope v4.0 总览，展示顶部导航与整机总功耗、32 线程 CPU 曲线、夜神 16Pin 六针电流条与 25 项显卡指标](assets/overview.png)
+**深色模式 · 双显卡**　RTX 5090 和 RTX 5060 Ti 在同一条时间轴上分别显示引擎负载。
+
+![深色模式 · 双显卡](assets/dual-gpu-dark.png)
 
 ## 可以看到与管理什么
 
@@ -23,7 +25,15 @@ CornerScope 是一款轻量原生 Windows x64 桌角性能监控与任务管理�
 - **深色模式与免 UAC 管理员启动。** 支持浅色、深色、跟随 Windows 系统三种主题，自动适配窗口深色边框与暗色 16Pin 告警条。右键 **「启动与权限」** 可选配置管理员免 UAC 开机自启与一次 UAC 授权后双击永久免 UAC 管理员启动（基于 Task Scheduler 2.0 与受保护托管目录 `C:\Program Files\CornerScope\` 及跨进程原子交接，无需修改程序兼容属性）。
 - **多来源 CPU 温度。** 优先读取 AIDA64 共享内存（`TCPU` / `TCPUDIO`），无 AIDA64 或无有效读数时自动回退读取同会话内已运行的 **MSI Afterburner** 共享内存（`CPU temperature`）。
 
-[深色模式与 16Pin 高危演习](assets/dark-16pin.png) · [深色 CPU 详情页](assets/cpu.png) · [多卡 / 核显 / NPU 纵向拉伸布局](assets/multi-gpu.png) · [显卡分项大图](assets/gpu-grid.png) · [各项读数说明](docs/guide.zh-CN.md#显卡读数)
+[各项读数说明](docs/guide.zh-CN.md#显卡读数)
+
+**浅色模式 · 单显卡**　32 个逻辑处理器和 RTX 5090 的 25 项指标同屏显示，左栏可查看内存和三块硬盘的温度。
+
+![浅色模式 · 单显卡](assets/single-gpu-light.png)
+
+**夜神 16Pin · 报警演习**　演习将第 3 针模拟为 13.20 A，展示告警和倒计时。演习不会关机。
+
+![夜神 16Pin · 报警演习](assets/astral-16pin-drill.png)
 
 ## 开始使用
 

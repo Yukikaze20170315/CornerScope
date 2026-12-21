@@ -19,6 +19,7 @@ footer a{overflow-wrap:anywhere}
 li{padding:18px 19px;background:var(--paper);border:1px solid var(--line);border-radius:8px}li p{font-size:15px;color:var(--sub);margin:0}
 code{font:600 .92em "Cascadia Mono",Consolas,monospace;color:var(--ink);overflow-wrap:anywhere}
 img{width:100%;display:block;border:1px solid var(--line);border-radius:8px}
+figure{margin:24px 0}figcaption{margin:0 0 8px;color:var(--sub)}figcaption strong{color:var(--ink)}
 small,footer{color:var(--sub);font-size:14px}footer{border-top:1px solid var(--line);margin-top:24px;padding:16px 0}
 #zh{display:none}#zh:target{display:block}#zh:target~#en{display:none}section{scroll-margin-top:26px}
 </style>
@@ -35,7 +36,9 @@ small,footer{color:var(--sub);font-size:14px}footer{border-top:1px solid var(--l
 <li><h2>02　显卡深度指标</h2><p>如需 RT、FMA、着色器和 DRAM 指标，可选运行 <code>Setup-NVIDIA.cmd</code>，确认后从 NVIDIA 官方下载校验 CUPTI 13.5.76 配套库。已安装对应 CUDA 13.x 可直接跳过。</p></li>
 <li><h2>03　功耗与温度来源</h2><p>整机核心功耗支持 Windows 原生 EMI 免第三方直读；CPU 温度优先读 AIDA64 共享内存，缺失时自动回退读取同会话内的 MSI Afterburner 共享内存。</p></li>
 </ol>
-<a href="assets/overview.png"><img src="assets/overview.png" alt="CornerScope v4.0 总览：顶部导航与整机总功耗、32 个 CPU 历史图、夜神 16Pin 六针电流与 25 项 GPU 指标"></a>
+<figure><figcaption><strong>深色模式 · 双显卡</strong> &nbsp;RTX 5090 和 RTX 5060 Ti 在同一条时间轴上分别显示引擎负载。</figcaption><a href="assets/dual-gpu-dark.png"><img src="assets/dual-gpu-dark.png" alt="深色模式 · 双显卡"></a></figure>
+<figure><figcaption><strong>浅色模式 · 单显卡</strong> &nbsp;32 个逻辑处理器和 RTX 5090 的 25 项指标同屏显示，左栏可查看内存和三块硬盘的温度。</figcaption><a href="assets/single-gpu-light.png"><img src="assets/single-gpu-light.png" alt="浅色模式 · 单显卡"></a></figure>
+<figure><figcaption><strong>夜神 16Pin · 报警演习</strong> &nbsp;演习将第 3 针模拟为 13.20 A，展示告警和倒计时。演习不会关机。</figcaption><a href="assets/astral-16pin-drill.png"><img src="assets/astral-16pin-drill.png" alt="夜神 16Pin · 报警演习"></a></figure>
 <p><a href="https://github.com/Yukikaze20170315/CornerScope/blob/main/docs/guide.zh-CN.md">使用指南</a>　·　<a href="https://github.com/Yukikaze20170315/CornerScope/blob/main/docs/measurements.zh-CN.md">性能实测</a>　·　<a href="https://github.com/Yukikaze20170315/CornerScope">源码</a></p>
 <small>随包的两份 SPZIP 是个人硬件布局。请先备份原有 SensorPanel。依赖与第三方授权见 THIRD_PARTY_NOTICES.md。</small>
 </section>
@@ -49,7 +52,9 @@ small,footer{color:var(--sub);font-size:14px}footer{border-top:1px solid var(--l
 <li><h2>02　Extra GPU counters</h2><p>For RT, FMA, shader and DRAM activity, optionally run <code>Setup-NVIDIA.cmd</code> to download and verify NVIDIA’s CUPTI 13.5.76 companion. Skip it if you already have matching CUDA 13.x CUPTI installed.</p></li>
 <li><h2>03　Power &amp; thermals</h2><p>Core system power uses native Windows EMI + discrete GPUs; CPU temperature reads AIDA64 shared memory first and automatically falls back to a running MSI Afterburner session when available.</p></li>
 </ol>
-<a href="assets/overview.png"><img src="assets/overview.png" alt="CornerScope v4.0 overview with top navigation, total power, 32 CPU thread charts, 16-pin per-pin current bar and 25 GPU metrics"></a>
+<figure><figcaption><strong>Dark mode · Dual GPUs</strong> &nbsp;The RTX 5090 and RTX 5060 Ti each have their own engine charts on the same timeline.</figcaption><a href="assets/dual-gpu-dark.png"><img src="assets/dual-gpu-dark.png" alt="Dark mode · Dual GPUs"></a></figure>
+<figure><figcaption><strong>Light mode · Single GPU</strong> &nbsp;The overview shows 32 logical processors, 25 RTX 5090 metrics, and temperatures for memory and three drives.</figcaption><a href="assets/single-gpu-light.png"><img src="assets/single-gpu-light.png" alt="Light mode · Single GPU"></a></figure>
+<figure><figcaption><strong>ROG Astral 16-pin alert drill</strong> &nbsp;The drill simulates 13.20 A on pin 3 to demonstrate the warning and countdown. The drill does not shut down the PC.</figcaption><a href="assets/astral-16pin-drill.png"><img src="assets/astral-16pin-drill.png" alt="ROG Astral 16-pin alert drill"></a></figure>
 <p><a href="https://github.com/Yukikaze20170315/CornerScope/blob/main/docs/guide.md">English guide</a>　·　<a href="https://github.com/Yukikaze20170315/CornerScope/blob/main/docs/measurements.md">Measurements</a>　·　<a href="https://github.com/Yukikaze20170315/CornerScope">Source</a></p>
 <small>The optional SPZIP layouts use my hardware labels. Back up your SensorPanel before importing them. See THIRD_PARTY_NOTICES.md for component licenses.</small>
 </section>
